@@ -250,6 +250,15 @@ impl MbxStore for SqliteMbxStore {
             .await
     }
 
+    async fn list_feed_deliveries_by_event_ids(
+        &self,
+        subscriber_id: &str,
+        event_ids: &[String],
+        limit: usize,
+    ) -> Result<Vec<FeedDeliveryRecord>, MbxError> {
+        feeds::list_feed_deliveries_by_event_ids(&self.pool, subscriber_id, event_ids, limit).await
+    }
+
     async fn count_unread_feed_deliveries(&self, subscriber_id: &str) -> Result<u64, MbxError> {
         feeds::count_unread_feed_deliveries(&self.pool, subscriber_id).await
     }

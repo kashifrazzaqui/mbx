@@ -1453,4 +1453,213 @@ mod tests {
         assert!(verify.valid);
         assert!(verify.checked_entries >= 4);
     }
+
+    #[tokio::test]
+    async fn should_preserve_inbox_feed_watermark_support_feed_ids_wake_on_pending_and_broadcast_all_publishes()
+     {
+        let (broker, clock) = make_broker().await;
+
+        let a = broker
+            .register_and_discover(RegisterRequest {
+                agent_id: Some("pub-a".into()),
+                session_uuid: None,
+                project_dir: "/tmp/a".into(),
+                git_root: None,
+                git_repo: None,
+                git_branch: None,
+                detected_stack: vec![],
+                runtime: RuntimeCapabilities {
+                    harness: "codex".into(),
+                    ..Default::default()
+                },
+                capabilities: vec![],
+                extra_swarms: vec![],
+                wake: None,
+                pid: None,
+                summary: String::new(),
+                current_task: None,
+            })
+            .await
+            .unwrap();
+        let b = broker
+            .register_and_discover(RegisterRequest {
+                agent_id: Some("sub-b".into()),
+                session_uuid: None,
+                project_dir: "/tmp/b".into(),
+                git_root: None,
+                git_repo: None,
+                git_branch: None,
+                detected_stack: vec![],
+                runtime: RuntimeCapabilities {
+                    harness: "claude".into(),
+                    ..Default::default()
+                },
+                capabilities: vec![],
+                extra_swarms: vec![],
+                wake: None,
+                pid: None,
+                summary: String::new(),
+                current_task: None,
+            })
+            .await
+            .unwrap();
+        let auth_a = AgentAuth {
+            agent_id: a.agent_id,
+            agent_token: a.agent_token,
+        };
+        let auth_b = AgentAuth {
+            agent_id: b.agent_id,
+            agent_token: b.agent_token,
+        };
+
+        // 1. Publish with 0 subscribers MUST still emit LiveEvent::FeedPublished for `mbx watch`.
+        let mut watch_rx = broker.subscribe_live_events();
+        let p0 = broker
+            .publish_and_notify(
+                &auth_a,
+                PublishRequest {
+                    topic: "solo/topic".into(),
+                    kind: "progress".into(),
+                    severity: UpdateSeverity::Normal,
+                    summary: "No subscribers yet".into(),
+                    body_md: None,
+                    blobs: vec![],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(p0.delivered_to_subscribers, 0);
+        let ev0 = watch_rx
+            .try_recv()
+            .expect("0-subscriber publish must broadcast");
+        assert!(
+            matches!(ev0, LiveEvent::FeedPublished { subscriber_ids, .. } if subscriber_ids.is_empty())
+        );
+
+        // 2. Subscribe B with default 2000ms coalesce window; publish 2 rapid updates -> BOTH broadcast!
+        let _ = broker
+            .subscribe(
+                &auth_b,
+                SubscribeRequest {
+                    filter: SubscriptionFilter {
+                        publisher_id: Some("pub-a".into()),
+                        topics: vec!["updates/*".into()],
+                        ..Default::default()
+                    },
+                    wake_on_routine: false,
+                    coalesce_window_ms: Some(2000),
+                    max_rate_per_min: Some(30),
+                },
+            )
+            .await
+            .unwrap();
+
+        let p1 = broker
+            .publish_and_notify(
+                &auth_a,
+                PublishRequest {
+                    topic: "updates/v1".into(),
+                    kind: "change".into(),
+                    severity: UpdateSeverity::Normal,
+                    summary: "First update".into(),
+                    body_md: Some("FULL_FEED_BODY_ONE".into()),
+                    blobs: vec![],
+                },
+            )
+            .await
+            .unwrap();
+        clock.advance(std::time::Duration::from_millis(100));
+        let _p2 = broker
+            .publish_and_notify(
+                &auth_a,
+                PublishRequest {
+                    topic: "updates/v2".into(),
+                    kind: "change".into(),
+                    severity: UpdateSeverity::Normal,
+                    summary: "Second burst update".into(),
+                    body_md: Some("FULL_FEED_BODY_TWO".into()),
+                    blobs: vec![],
+                },
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            watch_rx.try_recv(),
+            Ok(LiveEvent::FeedPublished { .. })
+        ));
+        assert!(matches!(
+            watch_rx.try_recv(),
+            Ok(LiveEvent::FeedPublished { .. })
+        ));
+
+        // 3. `read_inbox(ids: [p1.event.event_id])` returns the feed update WITH full body_md!
+        let by_id = broker
+            .read_inbox(
+                &auth_b,
+                InboxRequest {
+                    ids: Some(vec![p1.event.event_id.clone()]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(by_id.items.len(), 1);
+        assert_eq!(
+            by_id.items[0].body_md.as_deref(),
+            Some("FULL_FEED_BODY_ONE")
+        );
+
+        // 4. Send a NEWER DM; `read_inbox(limit: 1)` returns only the DM and MUST keep
+        //    `latest_feed_delivery_seq == None` so unread feeds are never silently skipped!
+        clock.advance(std::time::Duration::from_secs(5));
+        let _dm = broker
+            .send_and_wake(
+                &auth_a,
+                SendRequest {
+                    to: vec!["sub-b".into()],
+                    subject: "Newer DM".into(),
+                    body_md: "Pushes feeds off page 1".into(),
+                    priority: MessagePriority::Normal,
+                    thread_id: None,
+                    reply_to: None,
+                    ack_required: false,
+                    blobs: vec![],
+                    max_hops: None,
+                    ttl_secs: None,
+                },
+            )
+            .await
+            .unwrap();
+        let page1 = broker
+            .read_inbox(
+                &auth_b,
+                InboxRequest {
+                    limit: Some(1),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(page1.items.len(), 1);
+        assert_eq!(page1.items[0].kind, InboxItemKind::Message);
+        assert_eq!(page1.latest_feed_delivery_seq, None);
+
+        // 5. `wait_for_events` returns IMMEDIATELY when unread messages already sit in SQLite!
+        let t0 = std::time::Instant::now();
+        let waited = broker
+            .wait_for_events(
+                &auth_b,
+                WaitRequest {
+                    timeout_secs: 5,
+                    thread_id: None,
+                    topics: vec![],
+                    include_peer_events: false,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!waited.timed_out);
+        assert!(!waited.events.is_empty());
+        assert!(t0.elapsed() < std::time::Duration::from_millis(500));
+    }
 }

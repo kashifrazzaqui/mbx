@@ -70,7 +70,7 @@ Implements `mbx_ports::MbxBackend` and `mbx_ports::MbxAdminBackend`.
   3. Scrubs `summary` and `body_md` via `MessageScrubber` (auditing `ScrubRedaction` when `redacted_count > 0`, never failing closed on scrubber outage).
   4. Evaluates all stored subscriptions via `CompiledSubscriptionFilter::matches_feed`, excluding the publisher itself and enforcing each subscription's sliding-window `max_rate_per_min` (using `Clock::monotonic_ms()`).
   5. Atomically appends causal hash-linked `FeedEvent` + `feed_deliveries` via `store.append_feed_event_tx` using a `NodeKeypair`-backed `PayloadSigner`.
-  6. Checks per-subscription burst-coalescing (`coalesce_window_ms`) and emits `LiveEvent::FeedPublished` to live subscribers.
+  6. Always emits `LiveEvent::FeedPublished` to `live_tx` (even when `subscriber_ids` is empty so `mbx watch` sees every publish) and applies per-subscription `coalesce_window_ms` to routine wake suppression.
   7. For each matched subscriber where `severity` is `High`/`Urgent` or `sub.wake_on_routine == true`, loads subscriber's card + `last_wake_at`, invokes `WakeCoordinator::dispatch` (never blocking rollback), persists `last_wake_at` on `Woken`/`Steered`, records outcome in recent-wakes ring, and emits `LiveEvent::WakeDispatched`.
   8. Invokes `peer_sync.on_feed_committed` and appends `AuditAction::Publish`.
 - **Partial-failure guarantee:** **Durable-first / safe retry**: validation, auth, blob existence, and pause checks run before SQLite commit; once `append_feed_event_tx` commits, the causal entry and subscriber deliveries are permanent and NEVER rolled back on scrubber degradation, wake failure, or `peer_sync` error.
@@ -107,12 +107,12 @@ Implements `mbx_ports::MbxBackend` and `mbx_ports::MbxAdminBackend`.
 ### `subscriptions-and-inbox` — `subscribe`, `unsubscribe`, `list_subscriptions`, `read_inbox`, `read_thread`, `list_threads`, `ack`
 
 - `subscribe` validates non-empty filter and compiles `CompiledSubscriptionFilter` upfront.
-- `read_inbox` merges unread/requested messages and subscribed feed deliveries newest-first, truncates previews via `truncate_preview` to `inbox_preview_chars`, omits `body_md` unless `include_bodies || ids.is_some()`, and **never mutates read state**.
+- `read_inbox` merges unread/requested messages and subscribed feed deliveries (including `ev_*` feed lookups when `ids` is set), truncates previews via `truncate_preview` to `inbox_preview_chars`, omits `body_md` unless `include_bodies || ids.is_some()`, computes `latest_feed_delivery_seq` only over the contiguous unread prefix returned after `limit` truncation, and **never mutates read state**.
 - `ack` advances message read/ack timestamps, `read_delivery_seq`, and `seen_peer_seq` monotonically.
 
 ### `wait-and-blobs` — `wait_for_events`, `put_blob`, `get_blob`, `subscribe_live_events`, `health`
 
-- `wait_for_events` subscribes to `broadcast::Sender<LiveEvent>` BEFORE awaiting deadline (`1..=600s`), handles `RecvError::Lagged` by resyncing unread state from `MbxStore` so bursts never cause lost wakeups, and always returns within deadline with fresh `_mbx`.
+- `wait_for_events` subscribes to `broadcast::Sender<LiveEvent>` BEFORE checking already-pending matching messages/feeds/unreported peers in `MbxStore` (preventing lost-wakeup races) and awaiting deadline (`1..=600s`), respects compiled lifecycle subscriptions when `include_peer_events` is true, handles `RecvError::Lagged` via store resync, and always returns within deadline with fresh `_mbx`.
 - `put_blob` / `get_blob` enforce size limits and map `BlobError::DigestMismatch` → `MbxError::IntegrityError`.
 - `health` reports `node_id`, `uptime_secs`, `active_agents`, `paused`, and `scrubber.health()`.
 

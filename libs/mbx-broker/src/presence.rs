@@ -1,17 +1,20 @@
+use std::collections::HashSet;
 use std::path::Path;
 
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use mbx_audit::{AuditAction, AuditOutcome, NewAuditEvent};
 use mbx_crypto::{generate_token, hash_token};
 use mbx_ports::RegisterAgentStoreInput;
 use mbx_project_detect::{DetectError, detect_project, suggest_agent_id};
 use mbx_types::{
-    AdvertiseRequest, AdvertiseResponse, AgentAuth, AgentCard, AgentStatus, DiscoverRequest,
-    DiscoverResponse, DiscoveredPeer, LifecycleEventKind, LiveEvent, MbxError, RegisterRequest,
-    RegisterResponse, Subscription, SubscriptionFilter, WakeDescriptor, WakeStrategy,
-    compile_globset, derive_swarm_keys, swarm_affinity_score, validate_agent_id,
+    AdvertiseRequest, AdvertiseResponse, AgentAuth, AgentCard, AgentStatus,
+    CompiledSubscriptionFilter, DiscoverRequest, DiscoverResponse, DiscoveredPeer,
+    LifecycleEventKind, LiveEvent, MbxError, RegisterRequest, RegisterResponse, Subscription,
+    SubscriptionFilter, WakeDescriptor, WakeSignal, WakeStatus, WakeStrategy, WakeTarget,
+    WakeTriggerKind, compile_globset, derive_swarm_keys, swarm_affinity_score, validate_agent_id,
 };
 use mbx_wake::parse_local_endpoint;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::MbxBroker;
@@ -220,6 +223,14 @@ pub(crate) async fn register_and_discover(
         change_seq: committed.peer_cursor,
         card: committed.card.clone(),
     });
+    notify_lifecycle_subscribers(
+        broker,
+        &committed.card,
+        LifecycleEventKind::PeerJoined,
+        committed.peer_cursor,
+        now,
+    )
+    .await;
     if let Err(err) = broker.peer_sync.on_card_committed(&committed.card).await {
         tracing::warn!(agent_id = %committed.card.agent_id, error = %err, "peer_sync on_card_committed failed after commit");
     }
@@ -359,6 +370,14 @@ pub(crate) async fn advertise_agent(
                 change_seq,
                 card: committed.card.clone(),
             });
+            notify_lifecycle_subscribers(
+                broker,
+                &committed.card,
+                LifecycleEventKind::PeerUpdated,
+                change_seq,
+                now,
+            )
+            .await;
         }
         if let Err(err) = broker.peer_sync.on_card_committed(&committed.card).await {
             tracing::warn!(agent_id = %auth.agent_id, error = %err, "peer_sync on_card_committed warning");
@@ -488,8 +507,16 @@ pub(crate) async fn unregister_agent(
         let _ = broker.live_tx.send(LiveEvent::PeerLeft {
             change_seq: change.change_seq,
             agent_id: change.agent_id.clone(),
-            card: change.card,
+            card: change.card.clone(),
         });
+        notify_lifecycle_subscribers(
+            broker,
+            &change.card,
+            LifecycleEventKind::PeerLeft,
+            change.change_seq,
+            now,
+        )
+        .await;
         if let Err(err) = broker.peer_sync.on_peer_left(&auth.agent_id).await {
             tracing::warn!(agent_id = %auth.agent_id, error = %err, "peer_sync on_peer_left warning");
         }
@@ -534,6 +561,14 @@ pub(crate) async fn reap_dead_peers(
                     agent_id: change.agent_id.clone(),
                     card: change.card.clone(),
                 });
+                notify_lifecycle_subscribers(
+                    broker,
+                    &change.card,
+                    LifecycleEventKind::PeerLeft,
+                    change.change_seq,
+                    now,
+                )
+                .await;
                 if let Err(err) = broker.peer_sync.on_peer_left(&card.agent_id).await {
                     tracing::warn!(agent_id = %card.agent_id, error = %err, "peer_sync on_peer_left failed during reap");
                 }
@@ -600,4 +635,88 @@ fn matches_discover_filter(
         }
     }
     matches_project(&card.project_dir)
+}
+
+pub(crate) async fn notify_lifecycle_subscribers(
+    broker: &MbxBroker,
+    peer_card: &AgentCard,
+    kind: LifecycleEventKind,
+    change_seq: i64,
+    now: DateTime<Utc>,
+) {
+    let Ok(all_subs) = broker.store.list_all_subscriptions().await else {
+        return;
+    };
+    let mut seen = HashSet::new();
+    let mut wake_candidates: Vec<(String, bool)> = Vec::new();
+    for sub in &all_subs {
+        if sub.subscriber_id == peer_card.agent_id || sub.filter.lifecycle_events.is_empty() {
+            continue;
+        }
+        let Ok(compiled) = CompiledSubscriptionFilter::compile(&sub.filter) else {
+            continue;
+        };
+        if compiled.matches_lifecycle(peer_card, kind) && seen.insert(sub.subscriber_id.clone()) {
+            wake_candidates.push((sub.subscriber_id.clone(), sub.wake_on_routine));
+        }
+    }
+    if wake_candidates.is_empty() {
+        return;
+    }
+
+    let verb = match kind {
+        LifecycleEventKind::PeerJoined => "joined",
+        LifecycleEventKind::PeerUpdated => "updated",
+        LifecycleEventKind::PeerLeft => "left",
+    };
+    let signal = WakeSignal {
+        trigger: WakeTriggerKind::FeedUpdate,
+        urgent: false,
+        sender_id: peer_card.agent_id.clone(),
+        summary: format!("Peer {} {verb}", peer_card.agent_id),
+        prompt: format!(
+            "mbx lifecycle update: peer {} ({}) {verb} in {}. Call mbx_discover to inspect.",
+            peer_card.agent_id, peer_card.runtime.harness, peer_card.project_dir
+        ),
+        reference_id: format!("peer_change_{change_seq}"),
+        thread_id: None,
+    };
+
+    let mut wake_set = JoinSet::new();
+    for (sub_id, wake_override) in wake_candidates {
+        let Ok(Some(sub_agent)) = broker.store.get_agent(&sub_id).await else {
+            continue;
+        };
+        let cursor = broker.store.get_cursor(&sub_id).await.unwrap_or_default();
+        let wake_coord = broker.wake.clone();
+        let target = WakeTarget {
+            agent_id: sub_id,
+            status: sub_agent.card.status,
+            wake: sub_agent.card.wake,
+        };
+        let sig = signal.clone();
+        wake_set.spawn(async move {
+            wake_coord
+                .dispatch(&target, &sig, cursor.last_wake_at, wake_override)
+                .await
+        });
+    }
+
+    while let Some(joined) = wake_set.join_next().await {
+        if let Ok(outcome) = joined {
+            if matches!(outcome.status, WakeStatus::Woken | WakeStatus::Steered) {
+                let _ = broker
+                    .store
+                    .record_wake_time(&outcome.recipient_id, now)
+                    .await;
+            }
+            if outcome.status != WakeStatus::NotNeeded {
+                broker.record_recent_wake(outcome.clone());
+                let _ = broker.live_tx.send(LiveEvent::WakeDispatched {
+                    recipient_id: outcome.recipient_id.clone(),
+                    outcome,
+                });
+            }
+        }
+    }
 }

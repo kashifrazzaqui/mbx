@@ -343,46 +343,74 @@ pub(crate) async fn read_inbox(
         });
     }
 
-    let mut latest_feed_delivery_seq: Option<i64> = None;
-    if req.ids.is_none() {
-        let feed_records = broker
+    let feed_records = if let Some(ref ids) = req.ids {
+        broker
+            .store
+            .list_feed_deliveries_by_event_ids(&auth.agent_id, ids, limit)
+            .await?
+    } else {
+        broker
             .store
             .list_feed_deliveries_for_subscriber(&auth.agent_id, req.include_read, limit)
-            .await?;
-        for rec in feed_records {
-            latest_feed_delivery_seq = Some(
-                latest_feed_delivery_seq.map_or(rec.delivery_seq, |cur| cur.max(rec.delivery_seq)),
-            );
-            let preview_src = rec
-                .event
-                .body_md
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&rec.event.summary);
-            items.push(InboxItem {
-                kind: InboxItemKind::FeedUpdate,
-                id: rec.event.event_id,
-                thread_id: None,
-                delivery_seq: Some(rec.delivery_seq),
-                from: rec.event.publisher_id,
-                topic_or_subject: format!("{}: {}", rec.event.topic, rec.event.summary),
-                priority_or_severity: format!("{:?}", rec.event.severity).to_lowercase(),
-                preview: truncate_preview(preview_src, preview_chars),
-                body_md: if include_bodies {
-                    rec.event.body_md.or(Some(rec.event.summary))
-                } else {
-                    None
-                },
-                blobs: rec.event.blobs,
-                ack_required: false,
-                read: rec.read_at.is_some(),
-                created_at: rec.event.created_at,
-            });
+            .await?
+    };
+
+    let mut unread_feed_seqs_asc: Vec<i64> = Vec::new();
+    for rec in feed_records {
+        if req.ids.is_none() && rec.read_at.is_none() {
+            unread_feed_seqs_asc.push(rec.delivery_seq);
         }
+        let preview_src = rec
+            .event
+            .body_md
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&rec.event.summary);
+        items.push(InboxItem {
+            kind: InboxItemKind::FeedUpdate,
+            id: rec.event.event_id,
+            thread_id: None,
+            delivery_seq: Some(rec.delivery_seq),
+            from: rec.event.publisher_id,
+            topic_or_subject: format!("{}: {}", rec.event.topic, rec.event.summary),
+            priority_or_severity: format!("{:?}", rec.event.severity).to_lowercase(),
+            preview: truncate_preview(preview_src, preview_chars),
+            body_md: if include_bodies {
+                rec.event.body_md.or(Some(rec.event.summary))
+            } else {
+                None
+            },
+            blobs: rec.event.blobs,
+            ack_required: false,
+            read: rec.read_at.is_some(),
+            created_at: rec.event.created_at,
+        });
     }
 
     items.sort_by_key(|item| std::cmp::Reverse(item.created_at));
     items.truncate(limit);
+
+    // Compute `latest_feed_delivery_seq` ONLY over the contiguous unread prefix actually
+    // returned in `items` after truncation, so acking it can never mark unseen updates read.
+    let latest_feed_delivery_seq = if req.ids.is_some() {
+        None
+    } else {
+        unread_feed_seqs_asc.sort_unstable();
+        let returned_feed_seqs: HashSet<i64> = items
+            .iter()
+            .filter(|i| i.kind == InboxItemKind::FeedUpdate && !i.read)
+            .filter_map(|i| i.delivery_seq)
+            .collect();
+        let mut safe_watermark = None;
+        for seq in unread_feed_seqs_asc {
+            if returned_feed_seqs.contains(&seq) {
+                safe_watermark = Some(seq);
+            } else {
+                break;
+            }
+        }
+        safe_watermark
+    };
 
     let mbx = build_piggyback_meta(broker.store.as_ref(), &auth.agent_id).await?;
     Ok(InboxPage {

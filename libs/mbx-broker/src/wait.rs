@@ -3,8 +3,8 @@ use std::time::Duration;
 use mbx_audit::{AuditAction, AuditOutcome, NewAuditEvent};
 use mbx_blobs::BlobError;
 use mbx_types::{
-    AgentAuth, BlobRef, HealthResponse, LiveEvent, MbxError, ScrubberStatus, WaitRequest,
-    WaitResponse, compile_globset,
+    AgentAuth, BlobRef, CompiledSubscriptionFilter, HealthResponse, LifecycleEventKind, LiveEvent,
+    MbxError, ScrubberStatus, WaitRequest, WaitResponse, compile_globset,
 };
 use tokio::sync::broadcast::error::RecvError;
 
@@ -13,8 +13,8 @@ use crate::auth::{authenticate_agent, build_piggyback_meta};
 
 const MAX_BROKER_WAIT_SECS: u64 = 600;
 
-/// Waits for matching incoming live events with bounded timeout and automatic
-/// store resync on broadcast channel lag.
+/// Waits for matching incoming live events with bounded timeout, immediate pending-store
+/// check (preventing lost-wakeup races), and automatic store resync on broadcast channel lag.
 pub(crate) async fn wait_for_events(
     broker: &MbxBroker,
     auth: &AgentAuth,
@@ -42,51 +42,91 @@ pub(crate) async fn wait_for_events(
         Some(compile_globset(&refs)?)
     };
 
+    let lifecycle_filters: Vec<CompiledSubscriptionFilter> = if req.include_peer_events {
+        broker
+            .store
+            .list_subscriptions_for_subscriber(&auth.agent_id)
+            .await?
+            .into_iter()
+            .filter(|s| !s.filter.lifecycle_events.is_empty())
+            .filter_map(|s| CompiledSubscriptionFilter::compile(&s.filter).ok())
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let matches_topic = |t: &str| topic_matcher.as_ref().is_none_or(|m| m.is_match(t));
 
-    // Subscribe BEFORE checking deadline so no concurrent message is missed.
+    // Subscribe BEFORE checking store or deadline so no concurrent message is missed.
     let mut rx = broker.live_tx.subscribe();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(req.timeout_secs);
-    let mut matched = Vec::new();
+    let mut matched = resync_from_store(
+        broker,
+        &auth.agent_id,
+        &req,
+        &matches_topic,
+        &lifecycle_filters,
+    )
+    .await?;
 
-    loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        match tokio::time::timeout(remaining, rx.recv()).await {
-            Ok(Ok(event)) => {
-                if event_matches_wait(&event, &auth.agent_id, &req, &matches_topic) {
-                    matched.push(event);
-                    // Micro-drain any immediately queued events (<= 20ms) without adding latency.
-                    let drain_until = tokio::time::Instant::now() + Duration::from_millis(20);
-                    while let Ok(Ok(extra)) = tokio::time::timeout(
-                        drain_until.saturating_duration_since(tokio::time::Instant::now()),
-                        rx.recv(),
-                    )
-                    .await
-                    {
-                        if event_matches_wait(&extra, &auth.agent_id, &req, &matches_topic) {
-                            matched.push(extra);
-                            if matched.len() >= 32 {
-                                break;
+    if matched.is_empty() {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(req.timeout_secs);
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remaining, rx.recv()).await {
+                Ok(Ok(event)) => {
+                    if event_matches_wait(
+                        &event,
+                        &auth.agent_id,
+                        &req,
+                        &matches_topic,
+                        &lifecycle_filters,
+                    ) {
+                        matched.push(event);
+                        // Micro-drain any immediately queued events (<= 20ms) without adding latency.
+                        let drain_until = tokio::time::Instant::now() + Duration::from_millis(20);
+                        while let Ok(Ok(extra)) = tokio::time::timeout(
+                            drain_until.saturating_duration_since(tokio::time::Instant::now()),
+                            rx.recv(),
+                        )
+                        .await
+                        {
+                            if event_matches_wait(
+                                &extra,
+                                &auth.agent_id,
+                                &req,
+                                &matches_topic,
+                                &lifecycle_filters,
+                            ) {
+                                matched.push(extra);
+                                if matched.len() >= 32 {
+                                    break;
+                                }
                             }
                         }
+                        break;
                     }
-                    break;
                 }
-            }
-            Ok(Err(RecvError::Lagged(_))) => {
-                // Resync from SQLite so burst lag never drops unread messages or feeds.
-                let resynced =
-                    resync_from_store(broker, &auth.agent_id, &req, &matches_topic).await?;
-                if !resynced.is_empty() {
-                    matched.extend(resynced);
-                    break;
+                Ok(Err(RecvError::Lagged(_))) => {
+                    // Resync from SQLite so burst lag never drops unread messages or feeds.
+                    let resynced = resync_from_store(
+                        broker,
+                        &auth.agent_id,
+                        &req,
+                        &matches_topic,
+                        &lifecycle_filters,
+                    )
+                    .await?;
+                    if !resynced.is_empty() {
+                        matched.extend(resynced);
+                        break;
+                    }
                 }
+                Ok(Err(RecvError::Closed)) => break,
+                Err(_) => break, // deadline elapsed
             }
-            Ok(Err(RecvError::Closed)) => break,
-            Err(_) => break, // deadline elapsed
         }
     }
 
@@ -103,6 +143,7 @@ async fn resync_from_store(
     agent_id: &str,
     req: &WaitRequest,
     matches_topic: &(impl Fn(&str) -> bool + Sync),
+    lifecycle_filters: &[CompiledSubscriptionFilter],
 ) -> Result<Vec<LiveEvent>, MbxError> {
     let mut out = Vec::new();
     let unread_msgs = broker
@@ -134,8 +175,54 @@ async fn resync_from_store(
                 subscriber_ids: vec![agent_id.to_owned()],
             });
         }
+
+        if req.include_peer_events {
+            let cursor = broker.store.get_cursor(agent_id).await?;
+            let (_, changes) = broker
+                .store
+                .list_peer_changes_since(cursor.seen_peer_seq)
+                .await?;
+            for ch in changes {
+                if ch.agent_id == agent_id {
+                    continue;
+                }
+                if !matches_lifecycle_filters(lifecycle_filters, &ch.card, ch.event_kind) {
+                    continue;
+                }
+                let ev = match ch.event_kind {
+                    LifecycleEventKind::PeerJoined => LiveEvent::PeerJoined {
+                        change_seq: ch.change_seq,
+                        card: ch.card,
+                    },
+                    LifecycleEventKind::PeerUpdated => LiveEvent::PeerUpdated {
+                        change_seq: ch.change_seq,
+                        card: ch.card,
+                    },
+                    LifecycleEventKind::PeerLeft => LiveEvent::PeerLeft {
+                        change_seq: ch.change_seq,
+                        agent_id: ch.agent_id,
+                        card: ch.card,
+                    },
+                };
+                out.push(ev);
+                if out.len() >= 32 {
+                    break;
+                }
+            }
+        }
     }
     Ok(out)
+}
+
+fn matches_lifecycle_filters(
+    filters: &[CompiledSubscriptionFilter],
+    card: &mbx_types::AgentCard,
+    kind: LifecycleEventKind,
+) -> bool {
+    if filters.is_empty() {
+        return true;
+    }
+    filters.iter().any(|f| f.matches_lifecycle(card, kind))
 }
 
 fn event_matches_wait(
@@ -143,6 +230,7 @@ fn event_matches_wait(
     agent_id: &str,
     req: &WaitRequest,
     matches_topic: &impl Fn(&str) -> bool,
+    lifecycle_filters: &[CompiledSubscriptionFilter],
 ) -> bool {
     match event {
         LiveEvent::MessageSent { message } => {
@@ -166,12 +254,33 @@ fn event_matches_wait(
             }
             matches_topic(&feed_event.topic)
         }
-        LiveEvent::PeerJoined { card, .. } | LiveEvent::PeerUpdated { card, .. } => {
-            req.include_peer_events && card.agent_id != agent_id
+        LiveEvent::PeerJoined { card, .. } => {
+            req.include_peer_events
+                && card.agent_id != agent_id
+                && matches_lifecycle_filters(
+                    lifecycle_filters,
+                    card,
+                    LifecycleEventKind::PeerJoined,
+                )
+        }
+        LiveEvent::PeerUpdated { card, .. } => {
+            req.include_peer_events
+                && card.agent_id != agent_id
+                && matches_lifecycle_filters(
+                    lifecycle_filters,
+                    card,
+                    LifecycleEventKind::PeerUpdated,
+                )
         }
         LiveEvent::PeerLeft {
-            agent_id: left_id, ..
-        } => req.include_peer_events && left_id != agent_id,
+            agent_id: left_id,
+            card,
+            ..
+        } => {
+            req.include_peer_events
+                && left_id != agent_id
+                && matches_lifecycle_filters(lifecycle_filters, card, LifecycleEventKind::PeerLeft)
+        }
         LiveEvent::WakeDispatched { .. } | LiveEvent::BrokerPaused { .. } => false,
     }
 }

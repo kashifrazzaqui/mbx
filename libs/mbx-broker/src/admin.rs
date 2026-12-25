@@ -4,7 +4,9 @@ use chrono::Duration;
 use mbx_audit::{
     AuditAction, AuditEntry, AuditFilter, AuditOutcome, ChainVerification, NewAuditEvent,
 };
-use mbx_types::{AdminStatusResponse, DebugSnapshot, LiveEvent, MbxError, PurgeResult};
+use mbx_types::{
+    AdminStatusResponse, DebugSnapshot, LifecycleEventKind, LiveEvent, MbxError, PurgeResult,
+};
 
 use crate::MbxBroker;
 
@@ -49,8 +51,16 @@ pub(crate) async fn evict_agent(
         let _ = broker.live_tx.send(LiveEvent::PeerLeft {
             change_seq: change.change_seq,
             agent_id: change.agent_id.clone(),
-            card: change.card,
+            card: change.card.clone(),
         });
+        crate::presence::notify_lifecycle_subscribers(
+            broker,
+            &change.card,
+            LifecycleEventKind::PeerLeft,
+            change.change_seq,
+            now,
+        )
+        .await;
         if let Err(err) = broker.peer_sync.on_peer_left(agent_id).await {
             tracing::warn!(%agent_id, error = %err, "peer_sync on_peer_left warning on evict");
         }

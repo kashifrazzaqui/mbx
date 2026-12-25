@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use mbx_ports::{FeedDeliveryRecord, NewFeedEventDraft, PayloadSigner};
 use mbx_types::{BlobRef, FeedEvent, MbxError, UpdateSeverity};
-use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
+use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 
 use crate::agents::ms_to_utc;
 
@@ -180,6 +180,9 @@ pub(crate) async fn list_feed_deliveries_for_subscriber(
     include_read: bool,
     limit: usize,
 ) -> Result<Vec<FeedDeliveryRecord>, MbxError> {
+    // Unread deliveries are returned oldest-first (FIFO) so paginated `latest_feed_delivery_seq`
+    // watermarks advance cleanly without ever skipping unseen older updates; history browsing
+    // (`include_read = true`) returns newest-first.
     let sql: &'static str = if include_read {
         "SELECT d.delivery_seq, d.subscription_id, d.read_at,
                 e.global_seq, e.event_id, e.publisher_id, e.publisher_seq, e.prev_hash, e.entry_hash,
@@ -196,7 +199,7 @@ pub(crate) async fn list_feed_deliveries_for_subscriber(
          FROM feed_deliveries d
          JOIN feed_events e ON e.event_id = d.event_id
          WHERE d.subscriber_id = ?1 AND d.read_at IS NULL
-         ORDER BY d.delivery_seq DESC
+         ORDER BY d.delivery_seq ASC
          LIMIT ?2"
     };
 
@@ -207,21 +210,57 @@ pub(crate) async fn list_feed_deliveries_for_subscriber(
         .await
         .map_err(|e| MbxError::StorageError(e.to_string()))?;
 
-    let mut out = Vec::with_capacity(rows.len());
-    for r in &rows {
-        let read_ms: Option<i64> = r.get("read_at");
-        let read_at = match read_ms {
-            Some(ms) => Some(ms_to_utc(ms)?),
-            None => None,
-        };
-        out.push(FeedDeliveryRecord {
-            delivery_seq: r.get("delivery_seq"),
-            subscription_id: r.get("subscription_id"),
-            event: feed_event_from_row(r)?,
-            read_at,
-        });
+    rows.iter().map(feed_delivery_from_row).collect()
+}
+
+pub(crate) async fn list_feed_deliveries_by_event_ids(
+    pool: &SqlitePool,
+    subscriber_id: &str,
+    event_ids: &[String],
+    limit: usize,
+) -> Result<Vec<FeedDeliveryRecord>, MbxError> {
+    if event_ids.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(out)
+
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT d.delivery_seq, d.subscription_id, d.read_at,
+                e.global_seq, e.event_id, e.publisher_id, e.publisher_seq, e.prev_hash, e.entry_hash,
+                e.topic, e.kind, e.severity, e.summary, e.body_md, e.blobs_json, e.signature, e.created_at
+         FROM feed_deliveries d
+         JOIN feed_events e ON e.event_id = d.event_id
+         WHERE d.subscriber_id = ",
+    );
+    qb.push_bind(subscriber_id.to_owned());
+    qb.push(" AND d.event_id IN (");
+    let mut separated = qb.separated(", ");
+    for id in event_ids {
+        separated.push_bind(id.clone());
+    }
+    separated.push_unseparated(") ORDER BY d.delivery_seq DESC LIMIT ");
+    qb.push_bind(limit as i64);
+
+    let rows = qb
+        .build()
+        .fetch_all(pool)
+        .await
+        .map_err(|e| MbxError::StorageError(e.to_string()))?;
+
+    rows.iter().map(feed_delivery_from_row).collect()
+}
+
+fn feed_delivery_from_row(r: &SqliteRow) -> Result<FeedDeliveryRecord, MbxError> {
+    let read_ms: Option<i64> = r.get("read_at");
+    let read_at = match read_ms {
+        Some(ms) => Some(ms_to_utc(ms)?),
+        None => None,
+    };
+    Ok(FeedDeliveryRecord {
+        delivery_seq: r.get("delivery_seq"),
+        subscription_id: r.get("subscription_id"),
+        event: feed_event_from_row(r)?,
+        read_at,
+    })
 }
 
 pub(crate) async fn count_unread_feed_deliveries(

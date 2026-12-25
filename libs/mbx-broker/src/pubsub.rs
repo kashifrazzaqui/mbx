@@ -215,8 +215,9 @@ pub(crate) async fn publish_and_notify(
     let all_subs = broker.store.list_all_subscriptions().await?;
     let mut matched_deliveries: Vec<(String, String)> = Vec::new();
     let mut seen_subscribers: HashSet<String> = HashSet::new();
-    let mut notify_subscribers: Vec<String> = Vec::new();
+    let mut delivered_subscribers: Vec<String> = Vec::new();
     let mut wake_candidates: Vec<(String, bool)> = Vec::new();
+    let is_high_or_urgent = matches!(req.severity, UpdateSeverity::High | UpdateSeverity::Urgent);
 
     for sub in &all_subs {
         if sub.subscriber_id == auth.agent_id {
@@ -233,15 +234,19 @@ pub(crate) async fn publish_and_notify(
         }
         if seen_subscribers.insert(sub.subscriber_id.clone()) {
             matched_deliveries.push((sub.subscriber_id.clone(), sub.subscription_id.clone()));
-            if allow_coalesce_notify(
-                broker,
-                &sub.subscription_id,
-                sub.coalesce_window_ms,
-                mono_ms,
-            ) {
-                notify_subscribers.push(sub.subscriber_id.clone());
+            delivered_subscribers.push(sub.subscriber_id.clone());
+            // Apply coalesce_window_ms to routine wake bursts without dropping durable
+            // deliveries or hiding published events from `mbx watch` and `mbx_wait`.
+            let allow_wake = is_high_or_urgent
+                || allow_coalesce_notify(
+                    broker,
+                    &sub.subscription_id,
+                    sub.coalesce_window_ms,
+                    mono_ms,
+                );
+            if allow_wake {
+                wake_candidates.push((sub.subscriber_id.clone(), sub.wake_on_routine));
             }
-            wake_candidates.push((sub.subscriber_id.clone(), sub.wake_on_routine));
         }
     }
 
@@ -262,13 +267,12 @@ pub(crate) async fn publish_and_notify(
         .append_feed_event_tx(draft, &matched_deliveries, &signer, now)
         .await?;
 
-    // Post-commit fan-out (failures never roll back the durable causal feed commit).
-    if !notify_subscribers.is_empty() {
-        let _ = broker.live_tx.send(LiveEvent::FeedPublished {
-            feed_event: committed.clone(),
-            subscriber_ids: notify_subscribers,
-        });
-    }
+    // Always broadcast every committed publish on `live_tx` (even with 0 subscribers)
+    // so `mbx watch`, `mbx_wait`, and MCP resource listeners stay in sync.
+    let _ = broker.live_tx.send(LiveEvent::FeedPublished {
+        feed_event: committed.clone(),
+        subscriber_ids: delivered_subscribers,
+    });
 
     let urgent = matches!(
         committed.severity,

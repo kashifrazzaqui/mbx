@@ -191,6 +191,12 @@ pub trait MbxStore: Send + Sync + 'static {
         include_read: bool,
         limit: usize,
     ) -> Result<Vec<FeedDeliveryRecord>, MbxError>;
+    async fn list_feed_deliveries_by_event_ids(
+        &self,
+        subscriber_id: &str,
+        event_ids: &[String],
+        limit: usize,
+    ) -> Result<Vec<FeedDeliveryRecord>, MbxError>;
     async fn count_unread_feed_deliveries(&self, subscriber_id: &str) -> Result<u64, MbxError>;
 
     // Direct & Threaded Messages

@@ -55,32 +55,40 @@ impl IntoResponse for ApiError {
 
 pub fn error_from_http(status: StatusCode, body: &[u8]) -> MbxError {
     if let Ok(env) = serde_json::from_slice::<ErrorEnvelope>(body) {
-        let msg = env.error.message;
+        let raw_msg = env.error.message;
         return match env.error.code.as_str() {
-            "not_found" => MbxError::NotFound(msg),
-            "unauthorized" => MbxError::Unauthorized(msg),
-            "forbidden" => MbxError::Forbidden(msg),
-            "invalid_input" => MbxError::InvalidInput(msg),
+            "not_found" => MbxError::NotFound(strip_error_prefix(&raw_msg, "not found: ")),
+            "unauthorized" => {
+                MbxError::Unauthorized(strip_error_prefix(&raw_msg, "unauthorized: "))
+            }
+            "forbidden" => MbxError::Forbidden(strip_error_prefix(&raw_msg, "forbidden: ")),
+            "invalid_input" => {
+                MbxError::InvalidInput(strip_error_prefix(&raw_msg, "invalid input: "))
+            }
             "payload_too_large" => {
-                let nums = extract_usize_numbers(&msg);
+                let nums = extract_usize_numbers(&raw_msg);
                 MbxError::PayloadTooLarge {
                     actual_bytes: nums.first().copied().unwrap_or(0),
                     max_bytes: nums.get(1).copied().unwrap_or(0),
                 }
             }
             "loop_guard_exceeded" => {
-                let nums = extract_usize_numbers(&msg);
+                let nums = extract_usize_numbers(&raw_msg);
                 MbxError::LoopGuardExceeded {
                     hop_count: nums.first().copied().unwrap_or(0) as u32,
                     max_hops: nums.get(1).copied().unwrap_or(0) as u32,
                 }
             }
-            "rate_limited" => MbxError::RateLimited(msg),
-            "paused" => MbxError::Paused(msg),
-            "integrity_error" => MbxError::IntegrityError(msg),
-            "conflict" => MbxError::Conflict(msg),
-            "storage_error" => MbxError::StorageError(msg),
-            _ => MbxError::Internal(msg),
+            "rate_limited" => MbxError::RateLimited(strip_error_prefix(&raw_msg, "rate limited: ")),
+            "paused" => MbxError::Paused(strip_error_prefix(&raw_msg, "broker is paused: ")),
+            "integrity_error" => {
+                MbxError::IntegrityError(strip_error_prefix(&raw_msg, "integrity error: "))
+            }
+            "conflict" => MbxError::Conflict(strip_error_prefix(&raw_msg, "conflict: ")),
+            "storage_error" => {
+                MbxError::StorageError(strip_error_prefix(&raw_msg, "storage error: "))
+            }
+            _ => MbxError::Internal(strip_error_prefix(&raw_msg, "internal error: ")),
         };
     }
 
@@ -110,9 +118,32 @@ pub fn error_from_http(status: StatusCode, body: &[u8]) -> MbxError {
     }
 }
 
+fn strip_error_prefix(msg: &str, prefix: &str) -> String {
+    msg.strip_prefix(prefix).unwrap_or(msg).to_owned()
+}
+
 fn extract_usize_numbers(s: &str) -> Vec<usize> {
     s.split(|c: char| !c.is_ascii_digit())
         .filter(|tok| !tok.is_empty())
         .filter_map(|tok| tok.parse::<usize>().ok())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_round_trip_mbx_errors_without_duplicating_variant_prefixes() {
+        let orig = MbxError::Unauthorized("agent 'foo' is offline".into());
+        let body = serde_json::to_vec(&ErrorEnvelope {
+            error: ErrorBody {
+                code: orig.code().to_owned(),
+                message: orig.to_string(),
+            },
+        })
+        .unwrap();
+        let decoded = error_from_http(StatusCode::UNAUTHORIZED, &body);
+        assert_eq!(decoded.to_string(), "unauthorized: agent 'foo' is offline");
+    }
 }
