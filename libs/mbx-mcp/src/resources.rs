@@ -128,11 +128,28 @@ pub async fn read_resource(
                 None,
             ));
         }
-        let page = server
+        let page = match server
             .backend
             .read_inbox(&auth, InboxRequest::default())
             .await
-            .map_err(map_backend_error)?;
+        {
+            Ok(p) => p,
+            Err(mbx_types::MbxError::Unauthorized(_))
+                if MbxMcpServer::is_stdio_session_context(&context)
+                    && server.is_auto_rejoin_enabled() =>
+            {
+                let fresh = server
+                    .ensure_stdio_rejoin(Some(&auth))
+                    .await
+                    .map_err(map_backend_error)?;
+                server
+                    .backend
+                    .read_inbox(&fresh, InboxRequest::default())
+                    .await
+                    .map_err(map_backend_error)?
+            }
+            Err(e) => return Err(map_backend_error(e)),
+        };
         let json = serde_json::to_string_pretty(&page)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         return Ok(ReadResourceResult::new(vec![
@@ -168,11 +185,24 @@ pub async fn read_resource(
                 None,
             ));
         }
-        let subs = server
-            .backend
-            .list_subscriptions(&auth)
-            .await
-            .map_err(map_backend_error)?;
+        let subs = match server.backend.list_subscriptions(&auth).await {
+            Ok(s) => s,
+            Err(mbx_types::MbxError::Unauthorized(_))
+                if MbxMcpServer::is_stdio_session_context(&context)
+                    && server.is_auto_rejoin_enabled() =>
+            {
+                let fresh = server
+                    .ensure_stdio_rejoin(Some(&auth))
+                    .await
+                    .map_err(map_backend_error)?;
+                server
+                    .backend
+                    .list_subscriptions(&fresh)
+                    .await
+                    .map_err(map_backend_error)?
+            }
+            Err(e) => return Err(map_backend_error(e)),
+        };
         let json = serde_json::to_string_pretty(&subs)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         return Ok(ReadResourceResult::new(vec![

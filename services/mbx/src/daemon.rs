@@ -329,7 +329,10 @@ pub fn render_launchd_plist(exe_path: &Path, home: &Path) -> String {
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
     <key>StandardOutPath</key>
     <string>{log_str}</string>
     <key>StandardErrorPath</key>
@@ -391,21 +394,50 @@ pub fn install_os_service(config: &MbxConfig) -> Result<PathBuf, MbxError> {
     } else {
         render_systemd_unit(&exe, &home)
     };
-    fs::write(&path, content)
-        .map_err(|e| MbxError::Internal(format!("failed to write {}: {e}", path.display())))?;
-
     if cfg!(target_os = "macos") {
-        let _ = Command::new("launchctl")
+        // Unload any previously registered plist first so upgrades cleanly restart with the new binary.
+        if path.exists() {
+            let _ = Command::new("launchctl")
+                .args(["unload", "-w"])
+                .arg(&path)
+                .status();
+        }
+        fs::write(&path, content)
+            .map_err(|e| MbxError::Internal(format!("failed to write {}: {e}", path.display())))?;
+        let status = Command::new("launchctl")
             .args(["load", "-w"])
             .arg(&path)
-            .status();
+            .status()
+            .map_err(|e| MbxError::Internal(format!("failed to execute launchctl load: {e}")))?;
+        if !status.success() {
+            return Err(MbxError::Internal(format!(
+                "launchctl load failed with status {status} for {}",
+                path.display()
+            )));
+        }
     } else {
-        let _ = Command::new("systemctl")
+        fs::write(&path, content)
+            .map_err(|e| MbxError::Internal(format!("failed to write {}: {e}", path.display())))?;
+        let reload = Command::new("systemctl")
             .args(["--user", "daemon-reload"])
-            .status();
-        let _ = Command::new("systemctl")
+            .status()
+            .map_err(|e| {
+                MbxError::Internal(format!("failed to execute systemctl daemon-reload: {e}"))
+            })?;
+        if !reload.success() {
+            return Err(MbxError::Internal(format!(
+                "systemctl --user daemon-reload failed with status {reload}"
+            )));
+        }
+        let enable = Command::new("systemctl")
             .args(["--user", "enable", "--now", "mbx.service"])
-            .status();
+            .status()
+            .map_err(|e| MbxError::Internal(format!("failed to execute systemctl enable: {e}")))?;
+        if !enable.success() {
+            return Err(MbxError::Internal(format!(
+                "systemctl --user enable --now mbx.service failed with status {enable}"
+            )));
+        }
     }
     Ok(path)
 }
@@ -516,6 +548,8 @@ mod tests {
         assert!(plist.contains("io.mbx.daemon"));
         assert!(plist.contains("/tmp/h&amp;1"));
         assert!(plist.contains("<key>KeepAlive</key>"));
+        assert!(plist.contains("<key>SuccessfulExit</key>"));
+        assert!(plist.contains("<false/>"));
 
         let unit = render_systemd_unit(Path::new("/usr/local/bin/mbx"), Path::new("/tmp/home"));
         assert!(unit.contains("ExecStart=\"/usr/local/bin/mbx\" --home \"/tmp/home\" daemon run"));

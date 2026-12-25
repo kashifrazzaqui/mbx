@@ -88,6 +88,7 @@ where
     let mut last_detected_runtime: Option<(Option<String>, Vec<String>)> = None;
 
     if auto_register && !env_opt_out {
+        server.set_auto_rejoin_enabled(true);
         let req = build_register_request(&server, RegisterToolArgs::default());
         let initial_rt = (
             req.runtime.current_model.clone(),
@@ -96,13 +97,14 @@ where
         match backend.register_and_discover(req).await {
             Ok(resp) => {
                 server.set_session_auth(Some(AgentAuth {
-                    agent_id: resp.agent_id,
-                    agent_token: resp.agent_token,
+                    agent_id: resp.agent_id.clone(),
+                    agent_token: resp.agent_token.clone(),
                 }));
+                server.notify_registered(&resp);
                 last_detected_runtime = Some(initial_rt);
             }
             Err(err) => {
-                tracing::warn!(error = %err, "mbx mcp stdio auto-register failed; tools remain available for explicit mbx_register");
+                tracing::warn!(error = %err, "mbx mcp stdio auto-register failed; will retry on heartbeat or first tool call");
             }
         }
     }
@@ -123,6 +125,7 @@ where
                     backend.unregister_agent(&auth, Some("mcp stdio closed".into())),
                 )
                 .await;
+                server.notify_unregistered(&auth.agent_id);
                 server.set_session_auth(None);
             }
             if matches!(
@@ -152,6 +155,7 @@ where
     };
 
     // Periodic heartbeat to keep stdio session alive beyond card_ttl_secs,
+    // recover transparently from TTL expiry / eviction (e.g. after laptop sleep),
     // and sync detected harness model changes when the agent has not set a manual override.
     let hb_server = server.clone();
     let hb_ct = child_ct.clone();
@@ -165,6 +169,7 @@ where
                 _ = interval.tick() => {
                     if let Some(auth) = hb_server.get_session_auth() {
                         let mut adv = AdvertiseRequest::default();
+                        let mut pending_rt = None;
                         if !hb_server.has_explicit_model_override() {
                             let detected = detect_runtime_capabilities(
                                 &hb_server.config.default_harness,
@@ -175,13 +180,29 @@ where
                             if last_rt.as_ref() != Some(&next_rt) {
                                 adv.current_model = Some(next_rt.0.clone());
                                 adv.available_models = Some(next_rt.1.clone());
-                                last_rt = Some(next_rt);
+                                pending_rt = Some(next_rt);
                             }
                         }
-                        let _ = hb_server
-                            .backend
-                            .advertise_agent(&auth, adv)
-                            .await;
+                        match hb_server.backend.advertise_agent(&auth, adv).await {
+                            Ok(_) => {
+                                if let Some(rt) = pending_rt {
+                                    last_rt = Some(rt);
+                                }
+                            }
+                            Err(MbxError::Unauthorized(_)) if hb_server.is_auto_rejoin_enabled() => {
+                                if let Ok(_fresh) = hb_server.ensure_stdio_rejoin(Some(&auth)).await {
+                                    tracing::info!("mbx mcp stdio session re-registered cleanly after expiry/eviction");
+                                    last_rt = None;
+                                }
+                            }
+                            Err(err) => {
+                                tracing::debug!(error = %err, "mbx mcp stdio heartbeat warning");
+                            }
+                        }
+                    } else if hb_server.is_auto_rejoin_enabled()
+                        && hb_server.ensure_stdio_rejoin(None).await.is_ok()
+                    {
+                        last_rt = None;
                     }
                 }
             }
@@ -208,6 +229,7 @@ where
             backend.unregister_agent(&auth, Some("mcp stdio closed".into())),
         )
         .await;
+        server.notify_unregistered(&auth.agent_id);
         server.set_session_auth(None);
     }
 

@@ -1532,7 +1532,7 @@ async fn cli_text_ux_never_leaves_empty_states_silent_and_renders_inbox_bodies_a
     // 3. Send message with attachment -> `mbx inbox --bodies` prints BOTH full body AND blob SHA!
     let attach = work_dir.path().join("notes.txt");
     fs::write(&attach, b"hello attachment").unwrap();
-    let _ = parse_json_stdout(
+    let sent_ux = parse_json_stdout(
         &run_mbx(
             home_dir.path(),
             None,
@@ -1556,6 +1556,10 @@ async fn cli_text_ux_never_leaves_empty_states_silent_and_renders_inbox_bodies_a
         )
         .await,
     );
+    let ux_msg_id = sent_ux["message"]["message_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let inbox_bodies = run_mbx(
         home_dir.path(),
         None,
@@ -1568,6 +1572,26 @@ async fn cli_text_ux_never_leaves_empty_states_silent_and_renders_inbox_bodies_a
     assert!(body_out.contains("FULL_BODY_LINE_1"), "got: {body_out}");
     assert!(body_out.contains("FULL_BODY_LINE_2"), "got: {body_out}");
     assert!(body_out.contains("blob: notes.txt"), "got: {body_out}");
+
+    // Ack the processed message so the inbox is clean before verifying timeout UX.
+    let _ = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            None,
+            &[],
+            &[
+                "--json",
+                "--agent",
+                "ux-peer",
+                "--token",
+                &tok,
+                "ack",
+                "--messages",
+                &ux_msg_id,
+            ],
+        )
+        .await,
+    );
 
     // 4. `mbx wait --timeout 1` emits waiting status on stderr and explicit timeout on stdout.
     let wait_out = run_mbx(
@@ -1796,4 +1820,199 @@ async fn watch_fails_fast_when_daemon_offline_detects_harness_models_and_errors_
         "expected disconnect message on stderr, got: {}",
         String::from_utf8_lossy(&disc_out.stderr)
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mcp_session_hints_hooks_eviction_rejoin_inbox_feeds_wait_and_clean_errors() {
+    let home_dir = TempDir::new().unwrap();
+    let work_dir = TempDir::new().unwrap();
+    let _guard = DaemonCleanupGuard {
+        home: home_dir.path().to_path_buf(),
+    };
+
+    assert!(
+        run_mbx(home_dir.path(), None, &[], &["daemon", "start"])
+            .await
+            .status
+            .success()
+    );
+
+    // 1. Start `mbx mcp serve --harness claude` in work_dir -> persists session hint so
+    //    `mbx check --hook` and `mbx inbox` work automatically in work_dir!
+    let mut mcp_child = Command::new(mbx_bin())
+        .args([
+            "--home",
+            &home_dir.path().to_string_lossy(),
+            "mcp",
+            "serve",
+            "--agent-id",
+            "claude-hook-peer",
+            "--harness",
+            "claude",
+        ])
+        .current_dir(work_dir.path())
+        .env("MBX_HOME", home_dir.path())
+        .env("MBX_HTTP_PORT", "0")
+        .env("MBX_SCRUB_MODE", "off")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut mcp_in = mcp_child.stdin.take().unwrap();
+    let mut mcp_out = BufReader::new(mcp_child.stdout.take().unwrap());
+
+    // Wait for auto-registration.
+    for _ in 0..40 {
+        let disc =
+            parse_json_stdout(&run_mbx(home_dir.path(), None, &[], &["--json", "discover"]).await);
+        if disc["peers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["card"]["agent_id"] == "claude-hook-peer")
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let sender = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            None,
+            &[],
+            &["--json", "register", "--agent-id", "peer-sender"],
+        )
+        .await,
+    );
+    let tok_sender = sender["agent_token"].as_str().unwrap().to_owned();
+
+    let _ = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            None,
+            &[],
+            &[
+                "--json",
+                "--agent",
+                "peer-sender",
+                "--token",
+                &tok_sender,
+                "send",
+                "--to",
+                "claude-hook-peer",
+                "--subject",
+                "Hook delivery",
+                "--body",
+                "Should fire PreToolUse and Stop hooks",
+            ],
+        )
+        .await,
+    );
+
+    // Claude Code hooks MUST fire using the session hint saved by `mbx mcp serve`!
+    let pre_hook = run_mbx(
+        home_dir.path(),
+        Some(work_dir.path()),
+        &[],
+        &["check", "--hook", "--mode", "pre-tool"],
+    )
+    .await;
+    let pre_json = parse_json_stdout(&pre_hook);
+    assert_eq!(
+        pre_json["hookSpecificOutput"]["hookEventName"],
+        "PreToolUse"
+    );
+    assert!(
+        pre_json["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .contains("1 unread message(s)")
+    );
+
+    // 2. Evict `claude-hook-peer` (simulating laptop sleep TTL expiry), then call `mbx_inbox`
+    //    over MCP stdio -> MUST transparently re-register and succeed (no zombie)!
+    let evict = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            None,
+            &[],
+            &["--json", "admin", "evict", "claude-hook-peer"],
+        )
+        .await,
+    );
+    assert_eq!(evict["evicted"], true);
+
+    let inbox_rpc = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "mbx_inbox",
+            "arguments": {},
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { "name": "e2e", "version": "1.0" },
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }
+        }
+    });
+    mcp_in
+        .write_all(format!("{inbox_rpc}\n").as_bytes())
+        .await
+        .unwrap();
+    mcp_in.flush().await.unwrap();
+    let mut line = String::new();
+    tokio::time::timeout(Duration::from_secs(3), mcp_out.read_line(&mut line))
+        .await
+        .unwrap()
+        .unwrap();
+    let rpc_resp: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_ne!(
+        rpc_resp["result"]["isError"], true,
+        "MCP session should auto-rejoin after eviction: {rpc_resp}"
+    );
+    assert_eq!(
+        rpc_resp["result"]["structuredContent"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // 3. `mbx ack` with zero flags fails cleanly with exit code 2 (InvalidInput), and
+    //    HTTP errors do NOT duplicate prefixes.
+    let empty_ack = run_mbx(home_dir.path(), Some(work_dir.path()), &[], &["ack"]).await;
+    assert_eq!(empty_ack.status.code(), Some(2));
+
+    let bad_tok_err = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &["--agent", "peer-sender", "--token", "mbx_ag_bad", "inbox"],
+    )
+    .await;
+    let err_stderr = String::from_utf8_lossy(&bad_tok_err.stderr);
+    assert!(
+        !err_stderr.contains("forbidden: forbidden:"),
+        "double error prefix: {err_stderr}"
+    );
+
+    // 4. Close MCP stdin -> removes session hint cleanly so `mbx check --hook` returns empty.
+    drop(mcp_in);
+    let st = tokio::time::timeout(Duration::from_secs(3), mcp_child.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(st.success());
+    let hook_after = run_mbx(
+        home_dir.path(),
+        Some(work_dir.path()),
+        &[],
+        &["check", "--hook", "--mode", "pre-tool"],
+    )
+    .await;
+    assert!(hook_after.status.success());
+    assert!(hook_after.stdout.is_empty());
 }

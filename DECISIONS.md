@@ -153,3 +153,27 @@
 **Why:** Without `caller_holds_startup_lock`, the parent holding `daemon.lock` while waiting for the child's `/healthz` and the child calling `start_or_attach_hub` (which acquires `daemon.lock`) would self-deadlock until `startup_timeout_ms`. With it, concurrent cold CLI calls and embedded `kcode` serialize cleanly with zero deadlock and exactly one daemon spawned.  
 **Trade-offs:** Adds one internal boolean field to `HubExtensions` (default `false`) and a hidden CLI flag on `daemon run`; `owner.lock` still prevents duplicate hosts even if passed manually.  
 **Revisit if:** Standalone daemon spawning switches to systemd/launchd socket activation exclusively.
+
+---
+
+## 2026-12-25 — MCP Stdio Session Hints Hook & Transparent Sleep/Eviction Re-Registration
+**Decided by:** User (session hints) / Agent (hook isolation & auto-rejoin)  
+**Chosen:** Expose an optional `SessionLifecycleHook` trait on `MbxMcpConfig` so `services/mbx` persists `0600` session hints in `~/.mbx/sessions/` when `mbx mcp serve` registers and removes them on clean exit, and automatically re-register stdio sessions under a serialized `rejoin_lock` on heartbeat or `Unauthorized` tool/resource calls (disabled once the caller explicitly calls `mbx_unregister`).  
+**Alternatives:** Have `mbx-mcp` write `~/.mbx/sessions/` directly (couples pure MCP library to service filesystem layout); leave `mbx check --hook` working only for `mbx register`/`mbx run` sessions; fail permanently after 5-minute laptop sleep TTL expiry until the user restarts their coding harness.  
+**Why:** Preserves `mbx-mcp`'s pure transport-free library boundary while making Claude Code's `PreToolUse`/`Stop` hooks and terminal CLI commands work seamlessly for MCP-connected sessions, and prevents long-lived IDE/CLI MCP sessions from turning into zombies after laptop sleep.  
+**Trade-offs:** If an operator evicts a live stdio MCP process with `mbx admin evict` without stopping its host harness, the harness will rejoin on its next tool call or heartbeat.  
+**Revisit if:** Operator eviction needs a server-side session denylist that permanently blocks re-registration for a PID/session.
+
+---
+
+## 2026-12-25 — FIFO Unread Feeds, Contiguous Watermarks, Live Publish Broadcasts & Dynamic Launcher Wake Targets
+**Decided by:** Agent  
+**Chosen:**
+1. Query unread feed deliveries FIFO (`delivery_seq ASC`) while keeping history browsing (`include_read = true`) newest-first, compute `latest_feed_delivery_seq` only over the contiguous unread prefix actually returned after `limit` truncation, and support fetching feed updates by `ev_*` ID in `read_inbox(ids: ...)`.
+2. Always broadcast `LiveEvent::FeedPublished` on `broker.live_tx` (even with 0 subscribers) and scope `coalesce_window_ms` to routine wake suppression rather than dropping live events.
+3. Check pending unread messages, feeds, and unreported peers in SQLite immediately after subscribing in `wait_for_events` so messages sent between turns never cause a lost-wakeup timeout.
+4. Discover active OpenCode sessions (`GET /session` / `POST /session`) and Codex threads (`initialize` + `thread/list` / `thread/start`) dynamically when `target_id` is omitted by `mbx run`, and set macOS `launchd` `KeepAlive` to `{ SuccessfulExit = false }` to match Linux `Restart=on-failure` so `mbx daemon stop` stays stopped.  
+**Alternatives:** Keep `DESC` unread feeds (makes monotonic watermarks unsafe under pagination); gate `FeedPublished` broadcasts on non-empty coalesced subscribers (hides publishes from `mbx watch` and drops rapid updates from `mbx_wait`); require manual `--session`/`--thread` IDs in `mbx run`.  
+**Why:** Eliminates silent feed data loss, lost-wakeup races, broken out-of-the-box `mbx run` wakeups, and `launchd` fighting `mbx daemon stop`.  
+**Trade-offs:** `mbx wait` now returns immediately whenever matching un-acked messages/updates already exist in SQLite (callers must `mbx ack` processed items before waiting for new ones, matching standard queue semantics).  
+**Revisit if:** Callers need a separate `mbx wait --only-future` flag to ignore un-acked backlog.

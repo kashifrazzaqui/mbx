@@ -229,15 +229,45 @@ fn tool_error_result(err: &MbxError) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(body.to_string())])
 }
 
-fn require_auth(
+async fn require_auth(
     server: &MbxMcpServer,
     context: &RequestContext<RoleServer>,
 ) -> Result<AgentAuth, CallToolResult> {
-    server.resolve_auth(context).ok_or_else(|| {
-        tool_error_result(&MbxError::Unauthorized(
-            "agent is not authenticated: call mbx_register first or supply _meta mbx/agent_id + mbx/agent_token".into(),
-        ))
-    })
+    if let Some(auth) = server.resolve_auth(context) {
+        return Ok(auth);
+    }
+    if MbxMcpServer::is_stdio_session_context(context) && server.is_auto_rejoin_enabled() {
+        match server.ensure_stdio_rejoin(None).await {
+            Ok(fresh) => return Ok(fresh),
+            Err(err) => return Err(tool_error_result(&err)),
+        }
+    }
+    Err(tool_error_result(&MbxError::Unauthorized(
+        "agent is not authenticated: call mbx_register first or supply _meta mbx/agent_id + mbx/agent_token".into(),
+    )))
+}
+
+async fn call_with_stdio_rejoin<T, F, Fut>(
+    server: &MbxMcpServer,
+    context: &RequestContext<RoleServer>,
+    auth: AgentAuth,
+    mut op: F,
+) -> Result<T, MbxError>
+where
+    F: FnMut(AgentAuth) -> Fut,
+    Fut: std::future::Future<Output = Result<T, MbxError>>,
+{
+    match op(auth.clone()).await {
+        Ok(val) => Ok(val),
+        Err(MbxError::Unauthorized(_))
+            if MbxMcpServer::is_stdio_session_context(context)
+                && server.is_auto_rejoin_enabled() =>
+        {
+            let fresh = server.ensure_stdio_rejoin(Some(&auth)).await?;
+            op(fresh).await
+        }
+        Err(err) => Err(err),
+    }
 }
 
 pub async fn dispatch_tool(
@@ -260,13 +290,13 @@ pub async fn dispatch_tool(
             match server.backend.register_and_discover(req).await {
                 Ok(resp) => {
                     // Cache session auth for stdio callers when not using stateless per-call auth.
-                    if context.meta.get(crate::META_AGENT_ID_KEY).is_none()
-                        && context.extensions.get::<http::request::Parts>().is_none()
-                    {
+                    if MbxMcpServer::is_stdio_session_context(&context) {
                         server.set_session_auth(Some(AgentAuth {
                             agent_id: resp.agent_id.clone(),
                             agent_token: resp.agent_token.clone(),
                         }));
+                        server.set_auto_rejoin_enabled(true);
+                        server.notify_registered(&resp);
                         if has_explicit_model {
                             server.set_explicit_model_override(true);
                         }
@@ -277,7 +307,7 @@ pub async fn dispatch_tool(
             }
         }
         "mbx_advertise" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -286,13 +316,15 @@ pub async fn dispatch_tool(
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
             let sets_model = req.current_model.is_some();
-            match server.backend.advertise_agent(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.advertise_agent(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => {
-                    if sets_model
-                        && server
-                            .get_session_auth()
-                            .is_some_and(|a| a.agent_id == auth.agent_id)
-                    {
+                    if sets_model && MbxMcpServer::is_stdio_session_context(&context) {
                         server.set_explicit_model_override(true);
                     }
                     ok_structured(&resp)
@@ -306,13 +338,24 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.discover_peers(auth.as_ref(), req).await {
+            let res = match auth {
+                Some(a) => {
+                    call_with_stdio_rejoin(server, &context, a, |fresh| {
+                        let backend = server.backend.clone();
+                        let req = req.clone();
+                        async move { backend.discover_peers(Some(&fresh), req).await }
+                    })
+                    .await
+                }
+                None => server.backend.discover_peers(None, req).await,
+            };
+            match res {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_subscribe" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -320,13 +363,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.subscribe(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.subscribe(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_unsubscribe" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -334,17 +383,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server
-                .backend
-                .unsubscribe(&auth, &args.subscription_id)
-                .await
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let sub_id = args.subscription_id.clone();
+                async move { backend.unsubscribe(&a, &sub_id).await }
+            })
+            .await
             {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_publish" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -352,13 +403,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.publish_and_notify(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.publish_and_notify(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_send" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -366,13 +423,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.send_and_wake(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.send_and_wake(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_inbox" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -380,13 +443,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.read_inbox(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.read_inbox(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_ack" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -394,13 +463,19 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
-            match server.backend.ack(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.ack(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_wait" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -416,13 +491,19 @@ pub async fn dispatch_tool(
                     )),
                 )));
             }
-            match server.backend.wait_for_events(&auth, req).await {
+            match call_with_stdio_rejoin(server, &context, auth, |a| {
+                let backend = server.backend.clone();
+                let req = req.clone();
+                async move { backend.wait_for_events(&a, req).await }
+            })
+            .await
+            {
                 Ok(resp) => ok_structured(&resp),
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
         "mbx_unregister" => {
-            let auth = match require_auth(server, &context) {
+            let auth = match require_auth(server, &context).await {
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
@@ -436,6 +517,8 @@ pub async fn dispatch_tool(
                         .get_session_auth()
                         .is_some_and(|a| a.agent_id == auth.agent_id)
                     {
+                        server.set_auto_rejoin_enabled(false);
+                        server.notify_unregistered(&auth.agent_id);
                         server.set_session_auth(None);
                     }
                     ok_structured(&UnregisterToolResult {

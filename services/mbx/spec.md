@@ -37,8 +37,8 @@ Standalone runtime service and CLI binary (`mbx` and alias binary `agent-mbx`) h
   4. Polls `/healthz` every `mbx.daemon.startup_poll_ms` (`40ms`) up to `mbx.daemon.startup_timeout_ms` (`3000ms`), releasing `DaemonStartupLock` on readiness or error.
 - **Graceful shutdown:** On `SIGINT` / `SIGTERM` or `POST /admin/v1/shutdown` over `0600` `admin.sock` (invoked by `mbx daemon stop`, which then polls `/healthz` until down within `2s`), calls `HostedHub::shutdown_gracefully(Duration::from_secs(2))` — drains in-flight requests, cancels background reaper, closes SQLite WAL cleanly, unlinks `mbx.sock` and `admin.sock`, and releases `owner.lock` without killing an embedding `kcode` host process.
 - **OS Service Integration (`mbx daemon install | uninstall`):**
-  - macOS: writes/loads user-level `~/Library/LaunchAgents/io.mbx.daemon.plist` (`KeepAlive`, `RunAtLoad`, zero root required).
-  - Linux: writes/enables `~/.config/systemd/user/mbx.service`.
+  - macOS: unloads any prior plist before writing and loading user-level `~/Library/LaunchAgents/io.mbx.daemon.plist` (`KeepAlive: { SuccessfulExit: false }`, `RunAtLoad`, zero root required — auto-restarts on crash while respecting graceful `mbx daemon stop`).
+  - Linux: writes/enables `~/.config/systemd/user/mbx.service` (`Restart=on-failure`).
 - **Health & Readiness:** `GET /healthz` on `mbx.sock` / `admin.sock` / TCP (`200 OK` JSON `HealthResponse`).
 
 ---

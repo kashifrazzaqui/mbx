@@ -22,6 +22,7 @@ pub struct MbxMcpConfig {
     pub claude_channel_socket: Option<PathBuf>,
     pub skill_markdown: String, // embedded skills/mbx/SKILL.md
     pub wait_max_secs: u64,     // default 120
+    pub session_hook: Option<Arc<dyn SessionLifecycleHook>>, // optional host session-hint hook
 }
 
 pub struct MbxMcpServer { /* Arc<dyn MbxBackend>, config, optional session AgentAuth for stdio */ }

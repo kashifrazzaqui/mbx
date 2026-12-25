@@ -7,7 +7,7 @@ pub mod tools;
 
 pub use config::{
     DEFAULT_MCP_INSTRUCTIONS, HEADER_AGENT_ID, HEADER_AGENT_TOKEN, META_AGENT_ID_KEY,
-    META_AGENT_TOKEN_KEY, MbxMcpConfig, MbxMcpServer,
+    META_AGENT_TOKEN_KEY, MbxMcpConfig, MbxMcpServer, SessionLifecycleHook,
 };
 pub use http::streamable_http_service;
 pub use stdio::{run_on_async_rw, run_stdio};

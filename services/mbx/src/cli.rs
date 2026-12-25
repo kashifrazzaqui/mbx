@@ -9,14 +9,15 @@ use chrono::Utc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use mbx_audit::{AuditAction, AuditFilter};
 use mbx_http::{ConfigOverrides, MbxAdminClient, load_config};
-use mbx_mcp::{MbxMcpConfig, run_stdio};
+use mbx_mcp::{MbxMcpConfig, SessionLifecycleHook, run_stdio};
 use mbx_ports::{MbxAdminBackend, MbxBackend};
 use mbx_project_detect::detect_runtime_capabilities;
 use mbx_types::{
     AckRequest, AdvertiseRequest, AgentAuth, AgentStatus, BlobRef, DiscoverRequest,
     DomainCapabilityInput, InboxRequest, LifecycleEventKind, MbxConfig, MbxError, MessagePriority,
-    PublishRequest, RegisterRequest, RuntimeCapabilities, ScrubMode, SendRequest, SubscribeRequest,
-    SubscriptionFilter, UpdateSeverity, WaitRequest, WakeDescriptor, WakePolicy, WakeStrategy,
+    PublishRequest, RegisterRequest, RegisterResponse, RuntimeCapabilities, ScrubMode, SendRequest,
+    SubscribeRequest, SubscriptionFilter, UpdateSeverity, WaitRequest, WakeDescriptor, WakePolicy,
+    WakeStrategy,
 };
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
@@ -723,6 +724,29 @@ fn guess_mime(filename: &str) -> &'static str {
     }
 }
 
+struct FileSessionLifecycleHook {
+    home: PathBuf,
+}
+
+impl SessionLifecycleHook for FileSessionLifecycleHook {
+    fn on_registered(&self, resp: &RegisterResponse) {
+        let _ = save_session_hint(
+            &self.home,
+            &SessionHint {
+                agent_id: resp.agent_id.clone(),
+                agent_token: resp.agent_token.clone(),
+                project_dir: resp.card.project_dir.clone(),
+                pid: resp.card.pid,
+                updated_at: Utc::now(),
+            },
+        );
+    }
+
+    fn on_unregistered(&self, agent_id: &str, project_dir: &Path) {
+        remove_session_hint(&self.home, agent_id, Some(project_dir));
+    }
+}
+
 pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let json = cli.json;
@@ -854,6 +878,7 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                     claude_channel_socket: ch_sock,
                     skill_markdown: SKILL_MD.to_owned(),
                     wait_max_secs: cfg.limits_wait_max_secs,
+                    session_hook: Some(Arc::new(FileSessionLifecycleHook { home })),
                 };
                 let shutdown = CancellationToken::new();
                 let sd_sig = shutdown.clone();
@@ -1239,16 +1264,24 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                     page.mbx.unread_messages, page.mbx.unread_updates, page.mbx.unreported_peers
                 );
             } else {
+                let feed_seq_suffix = page
+                    .latest_feed_delivery_seq
+                    .map(|s| format!(" latest_feed_seq={s}"))
+                    .unwrap_or_default();
                 println!(
-                    "inbox items={} unread_msgs={} unread_updates={} unreported_peers={}",
+                    "inbox items={} unread_msgs={} unread_updates={} unreported_peers={}{feed_seq_suffix}",
                     page.items.len(),
                     page.mbx.unread_messages,
                     page.mbx.unread_updates,
                     page.mbx.unreported_peers
                 );
                 for item in &page.items {
+                    let seq_tag = item
+                        .delivery_seq
+                        .map(|s| format!(" feed_seq={s}"))
+                        .unwrap_or_default();
                     println!(
-                        "  [{:?}] {} from={} \"{}\" — {}",
+                        "  [{:?}] {}{seq_tag} from={} \"{}\" — {}",
                         item.kind, item.id, item.from, item.topic_or_subject, item.preview
                     );
                     if let Some(ref body) = item.body_md {
@@ -1306,6 +1339,12 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
         }
 
         Commands::Ack(args) => {
+            if args.messages.is_empty() && args.feed_seq.is_none() && args.peer_cursor.is_none() {
+                return Err(MbxError::InvalidInput(
+                    "specify at least one of --messages, --feed-seq, or --peer-cursor".into(),
+                )
+                .into());
+            }
             let cfg = load_cli_config(cli.home.clone(), None, None, None, None)?;
             let home = resolve_home(&cfg);
             let auth = require_auth(&cli, &home, &cwd)?;
