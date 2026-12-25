@@ -132,3 +132,13 @@
 **Why:** Moving `ProcessProbe` keeps both `mbx-ports` and `mbx-project-detect` cleanly at Tier 1 with zero edge between them (matching `implementation-order.yaml`); segregating `MbxAdminBackend` guarantees at compile time that `mbx-mcp` (which only holds `Arc<dyn MbxBackend>`) can never invoke admin routes; `PayloadSigner` lets SQLite assign monotonic `(publisher_id, publisher_seq)` and sign atomically inside one `BEGIN IMMEDIATE` transaction without leaking `mbx-crypto` into `mbx-ports` or `mbx-mcp`.  
 **Trade-offs:** `mbx-broker` imports `ProcessProbe` from `mbx-project-detect` rather than `mbx-ports` (already a direct dependency).  
 **Revisit if:** Another Tier 2 crate besides `mbx-broker` ever needs a mockable `ProcessProbe` without depending on `mbx-project-detect`.
+
+---
+
+## 2026-12-25 — Rust Toolchain Pin (`1.95`) Matching `kcode` & `sqlx 0.9`
+**Decided by:** Agent  
+**Chosen:** Pin `rust-toolchain.toml` to `channel = "1.95"` (matching `~/code/kcode-sh/kcode/rust-toolchain.toml`) and bump `workspace.package.rust-version` from `"1.91"` to `"1.94"`, while keeping `sqlx = "0.9"` (locked to `0.9.0` matching `kcode/Cargo.lock`).  
+**Alternatives:** Downgrade `sqlx` to `0.8` to stay on Rust `1.93.1`.  
+**Why:** `sqlx 0.9.0` and `0.9.1` require `rustc 1.94.0`; `1.95` is already installed locally and is `kcode`'s exact workspace toolchain. Downgrading to `sqlx 0.8` would create a `libsqlite3-sys` conflict when `kcode` embeds `mbx-store-sqlite`.  
+**Trade-offs:** Contributors building `mbx` require Rust `1.94+` (handled automatically by `rust-toolchain.toml`).  
+**Revisit if:** `kcode` upgrades its pinned Rust channel or `sqlx` major version.

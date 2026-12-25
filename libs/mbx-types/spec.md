@@ -389,7 +389,7 @@ pub enum LiveEvent {
     PeerJoined { change_seq: i64, card: AgentCard },
     PeerUpdated { change_seq: i64, card: AgentCard },
     PeerLeft { change_seq: i64, agent_id: String, card: AgentCard },
-    FeedPublished { event: FeedEvent, subscriber_ids: Vec<String> },
+    FeedPublished { feed_event: FeedEvent, subscriber_ids: Vec<String> },
     MessageSent { message: DirectMessage },
     WakeDispatched { recipient_id: String, outcome: WakeOutcome },
     BrokerPaused { paused: bool, reason: Option<String> },

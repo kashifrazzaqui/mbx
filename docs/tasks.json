@@ -54,7 +54,7 @@
       "title": "Define Clock trait with UTC and monotonic ms",
       "spec": "libs/mbx-clock/spec.md#clock-trait",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-clock.system-clock": {
@@ -64,7 +64,7 @@
       "needs": [
         "mbx-clock.clock-trait"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-clock.fake-clock": {
@@ -74,7 +74,7 @@
       "needs": [
         "mbx-clock.clock-trait"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-crypto.node-keypair": {
@@ -82,7 +82,7 @@
       "title": "Implement Ed25519 NodeKeypair, 0600 atomic persistence, and signing",
       "spec": "libs/mbx-crypto/spec.md#node-keypair",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-crypto.signature-verify": {
@@ -92,7 +92,7 @@
       "needs": [
         "mbx-crypto.node-keypair"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-crypto.hashing-and-tokens": {
@@ -100,7 +100,7 @@
       "title": "Implement SHA-256 hashing, 0600 token persistence, and constant-time equality",
       "spec": "libs/mbx-crypto/spec.md#hashing-and-tokens",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.errors-and-validation": {
@@ -108,7 +108,7 @@
       "title": "Define MbxError, MbxConfig validation, ID/topic rules, and UTF-8 preview truncation",
       "spec": "libs/mbx-types/spec.md#errors-and-validation",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.agent-card": {
@@ -118,7 +118,7 @@
       "needs": [
         "mbx-types.errors-and-validation"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.swarm-keys": {
@@ -128,7 +128,7 @@
       "needs": [
         "mbx-types.agent-card"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.subscription-matcher": {
@@ -138,7 +138,7 @@
       "needs": [
         "mbx-types.agent-card"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.messages-and-feeds": {
@@ -148,7 +148,7 @@
       "needs": [
         "mbx-types.agent-card"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-types.rpc-dtos": {
@@ -159,7 +159,7 @@
         "mbx-types.messages-and-feeds",
         "mbx-types.subscription-matcher"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-audit.audit-log": {
@@ -167,7 +167,7 @@
       "title": "Implement append-only SHA-256 hash-chained AuditLog, ring mode, query filter, and verify_file",
       "spec": "libs/mbx-audit/spec.md#audit-log",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-blobs.blob-store-trait": {
@@ -175,7 +175,7 @@
       "title": "Define BlobStore trait, BlobMeta, BlobStats, BlobError, and digest validation",
       "spec": "libs/mbx-blobs/spec.md#blob-store-trait",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-blobs.fs-and-memory-stores": {
@@ -185,7 +185,7 @@
       "needs": [
         "mbx-blobs.blob-store-trait"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.payload-signer": {
@@ -1036,6 +1036,186 @@
       "event": "add",
       "task": "mbx.agent-harness-e2e",
       "detail": "mbx: Build headless E2E verification harness covering W1-W8 (auto-start, MCP, wake/steer, asec, PTY, security)"
+    },
+    {
+      "at": "2026-12-25T01:11:04+00:00",
+      "event": "status",
+      "task": "mbx-clock.clock-trait",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:11:19+00:00",
+      "event": "status",
+      "task": "mbx-clock.clock-trait",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:11:35+00:00",
+      "event": "status",
+      "task": "mbx-clock.fake-clock",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:11:35+00:00",
+      "event": "status",
+      "task": "mbx-clock.system-clock",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:12:09+00:00",
+      "event": "status",
+      "task": "mbx-clock.system-clock",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:12:09+00:00",
+      "event": "status",
+      "task": "mbx-clock.fake-clock",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:12:09+00:00",
+      "event": "status",
+      "task": "mbx-crypto.hashing-and-tokens",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:12:09+00:00",
+      "event": "status",
+      "task": "mbx-crypto.node-keypair",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:12:45+00:00",
+      "event": "status",
+      "task": "mbx-crypto.hashing-and-tokens",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:12:45+00:00",
+      "event": "status",
+      "task": "mbx-crypto.node-keypair",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:13:04+00:00",
+      "event": "status",
+      "task": "mbx-crypto.signature-verify",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:13:34+00:00",
+      "event": "status",
+      "task": "mbx-crypto.signature-verify",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:13:34+00:00",
+      "event": "status",
+      "task": "mbx-types.errors-and-validation",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:14:05+00:00",
+      "event": "status",
+      "task": "mbx-types.errors-and-validation",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:14:25+00:00",
+      "event": "status",
+      "task": "mbx-types.agent-card",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:18:28+00:00",
+      "event": "status",
+      "task": "mbx-types.agent-card",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:19:12+00:00",
+      "event": "status",
+      "task": "mbx-types.messages-and-feeds",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:19:12+00:00",
+      "event": "status",
+      "task": "mbx-types.swarm-keys",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:19:12+00:00",
+      "event": "status",
+      "task": "mbx-types.subscription-matcher",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:19:35+00:00",
+      "event": "status",
+      "task": "mbx-types.messages-and-feeds",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:19:35+00:00",
+      "event": "status",
+      "task": "mbx-types.swarm-keys",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:19:35+00:00",
+      "event": "status",
+      "task": "mbx-types.subscription-matcher",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:20:00+00:00",
+      "event": "status",
+      "task": "mbx-types.rpc-dtos",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:20:38+00:00",
+      "event": "status",
+      "task": "mbx-audit.audit-log",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:20:39+00:00",
+      "event": "status",
+      "task": "mbx-types.rpc-dtos",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:20:55+00:00",
+      "event": "status",
+      "task": "mbx-audit.audit-log",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:20:55+00:00",
+      "event": "status",
+      "task": "mbx-blobs.blob-store-trait",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:21:04+00:00",
+      "event": "status",
+      "task": "mbx-blobs.blob-store-trait",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:21:31+00:00",
+      "event": "status",
+      "task": "mbx-blobs.fs-and-memory-stores",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:21:48+00:00",
+      "event": "status",
+      "task": "mbx-blobs.fs-and-memory-stores",
+      "detail": "in_progress → done"
     }
   ]
 }
