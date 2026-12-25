@@ -193,7 +193,7 @@
       "title": "Define PayloadSigner synchronous signing callback trait",
       "spec": "libs/mbx-ports/spec.md#payload-signer",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.mbx-store": {
@@ -204,7 +204,7 @@
         "mbx-ports.payload-signer",
         "mbx-types.rpc-dtos"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.message-scrubber": {
@@ -214,7 +214,7 @@
       "needs": [
         "mbx-types.messages-and-feeds"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.wake-transport": {
@@ -224,7 +224,7 @@
       "needs": [
         "mbx-types.messages-and-feeds"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.peer-sync-port": {
@@ -234,7 +234,7 @@
       "needs": [
         "mbx-types.messages-and-feeds"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-ports.mbx-backend": {
@@ -246,7 +246,7 @@
         "mbx-audit.audit-log",
         "mbx-blobs.blob-store-trait"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-project-detect.project-inspection": {
@@ -257,7 +257,7 @@
         "mbx-types.agent-card",
         "mbx-types.errors-and-validation"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-project-detect.process-probe": {
@@ -265,7 +265,7 @@
       "title": "Implement ProcessProbe trait, UnixProcessProbe (kill 0), and FakeProcessProbe",
       "spec": "libs/mbx-project-detect/spec.md#process-probe",
       "needs": [],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-store-sqlite.lifecycle-and-schema": {
@@ -1215,6 +1215,102 @@
       "at": "2026-12-25T01:21:48+00:00",
       "event": "status",
       "task": "mbx-blobs.fs-and-memory-stores",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:23:25+00:00",
+      "event": "status",
+      "task": "mbx-ports.mbx-backend",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:23:25+00:00",
+      "event": "status",
+      "task": "mbx-ports.message-scrubber",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:23:25+00:00",
+      "event": "status",
+      "task": "mbx-ports.payload-signer",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:23:25+00:00",
+      "event": "status",
+      "task": "mbx-ports.wake-transport",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:23:25+00:00",
+      "event": "status",
+      "task": "mbx-ports.peer-sync-port",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:25:32+00:00",
+      "event": "status",
+      "task": "mbx-ports.message-scrubber",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:25:32+00:00",
+      "event": "status",
+      "task": "mbx-ports.peer-sync-port",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:25:32+00:00",
+      "event": "status",
+      "task": "mbx-ports.wake-transport",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:25:32+00:00",
+      "event": "status",
+      "task": "mbx-ports.mbx-backend",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:25:33+00:00",
+      "event": "status",
+      "task": "mbx-ports.payload-signer",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:26:32+00:00",
+      "event": "status",
+      "task": "mbx-project-detect.project-inspection",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:26:32+00:00",
+      "event": "status",
+      "task": "mbx-ports.mbx-store",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:26:32+00:00",
+      "event": "status",
+      "task": "mbx-project-detect.process-probe",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:26:54+00:00",
+      "event": "status",
+      "task": "mbx-project-detect.process-probe",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:26:54+00:00",
+      "event": "status",
+      "task": "mbx-ports.mbx-store",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:26:54+00:00",
+      "event": "status",
+      "task": "mbx-project-detect.project-inspection",
       "detail": "in_progress → done"
     }
   ]
