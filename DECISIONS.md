@@ -177,3 +177,13 @@
 **Why:** Eliminates silent feed data loss, lost-wakeup races, broken out-of-the-box `mbx run` wakeups, and `launchd` fighting `mbx daemon stop`.  
 **Trade-offs:** `mbx wait` now returns immediately whenever matching un-acked messages/updates already exist in SQLite (callers must `mbx ack` processed items before waiting for new ones, matching standard queue semantics).  
 **Revisit if:** Callers need a separate `mbx wait --only-future` flag to ignore un-acked backlog.
+
+---
+
+## 2026-12-25 — Cross-Compile macOS arm64 Releases on `macos-15-intel`
+**Decided by:** User  
+**Chosen:** Build both `aarch64-apple-darwin` (cross-compiled via `--target aarch64-apple-darwin` and verified with `lipo -archs`) and `x86_64-apple-darwin` on `macos-15-intel` in `.github/workflows/release.yml`, and run macOS CI on `macos-15-intel` in `.github/workflows/ci.yml`.  
+**Alternatives:** Keep `macos-latest` (`macos-26-arm64`) or switch to `macos-15` (`macos-15-arm64`), which both failed/queued under GitHub hosted macOS arm64 capacity constraints; build `aarch64-apple-darwin` locally on a developer Mac instead of in CI.  
+**Why:** Preserves 100% GitHub Actions CI provenance across all four release targets while avoiding 15-minute runner acquisition timeouts on GitHub's congested macOS arm64 runner pool (`macos-15-intel` acquired within seconds, and `aws-lc-sys`/`libsqlite3-sys` compile natively with Apple Clang's universal macOS SDK via `cc`).  
+**Trade-offs:** Cross-compiled macOS arm64 release binaries are verified for architecture (`lipo -archs = arm64`) rather than executed natively on arm64 during the CI release job; `macos-15-intel` builds take ~8 minutes vs ~2.5 minutes on native arm64 when available.  
+**Revisit if:** GitHub resolves hosted macOS arm64 capacity constraints or deprecates `macos-15-intel`.
