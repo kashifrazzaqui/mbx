@@ -142,3 +142,14 @@
 **Why:** `sqlx 0.9.0` and `0.9.1` require `rustc 1.94.0`; `1.95` is already installed locally and is `kcode`'s exact workspace toolchain. Downgrading to `sqlx 0.8` would create a `libsqlite3-sys` conflict when `kcode` embeds `mbx-store-sqlite`.  
 **Trade-offs:** Contributors building `mbx` require Rust `1.94+` (handled automatically by `rust-toolchain.toml`).  
 **Revisit if:** `kcode` upgrades its pinned Rust channel or `sqlx` major version.
+
+
+---
+
+## 2026-12-25 — `caller_holds_startup_lock` to Prevent Auto-Start Self-Deadlock
+**Decided by:** Agent  
+**Chosen:** Add `HubExtensions::caller_holds_startup_lock: bool` (default `false`) in `mbx-http` and an internal hidden `--under-startup-lock` flag on `mbx daemon run` so `ensure_daemon_running` holds `DaemonStartupLock` (`daemon.lock`) across child startup while the spawned `mbx daemon run` child skips re-acquiring `daemon.lock` and relies on non-blocking kernel `owner.lock` for strict single-host mutual exclusion.  
+**Alternatives:** Release `daemon.lock` before polling `/healthz` (races on concurrent cold starts and spawns multiple daemons); pass an inherited locked file descriptor across `setsid()` (OS/fd-inheritance complexity).  
+**Why:** Without `caller_holds_startup_lock`, the parent holding `daemon.lock` while waiting for the child's `/healthz` and the child calling `start_or_attach_hub` (which acquires `daemon.lock`) would self-deadlock until `startup_timeout_ms`. With it, concurrent cold CLI calls and embedded `kcode` serialize cleanly with zero deadlock and exactly one daemon spawned.  
+**Trade-offs:** Adds one internal boolean field to `HubExtensions` (default `false`) and a hidden CLI flag on `daemon run`; `owner.lock` still prevents duplicate hosts even if passed manually.  
+**Revisit if:** Standalone daemon spawning switches to systemd/launchd socket activation exclusively.

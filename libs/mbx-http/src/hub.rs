@@ -52,6 +52,10 @@ pub struct HubExtensions {
     pub extra_wake_adapters: Vec<Arc<dyn WakeTransport>>,
     pub peer_sync: Option<Arc<dyn PeerSyncPort>>,
     pub bind_tcp: bool,
+    /// Set to `true` ONLY when a parent process already holds `DaemonStartupLock`
+    /// while spawning `mbx daemon run`, preventing a self-deadlock on `daemon.lock`
+    /// while `owner.lock` still enforces strict single-host mutual exclusion.
+    pub caller_holds_startup_lock: bool,
     /// Optional hook to mount extra routes (e.g. `services/mbx`'s `/mcp` service)
     /// onto the loopback TCP router BEFORE `harden_loopback_router` wraps it with
     /// Origin/Host/Bearer guards. Keeps `mbx-http` completely free of `rmcp`.
@@ -293,11 +297,18 @@ pub async fn start_or_attach_hub(
     let probe_timeout = Duration::from_millis(config.daemon_probe_timeout_ms);
     let request_timeout = Duration::from_secs(10);
 
-    // Serialize all concurrent startups across standalone CLI & embedded kcode.
-    let lock_home = home.clone();
-    let _startup_lock = tokio::task::spawn_blocking(move || DaemonStartupLock::acquire(&lock_home))
-        .await
-        .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??;
+    // Serialize all concurrent startups across standalone CLI & embedded kcode,
+    // unless the caller already holds `DaemonStartupLock` for a spawned child.
+    let _startup_lock = if ext.caller_holds_startup_lock {
+        None
+    } else {
+        let lock_home = home.clone();
+        Some(
+            tokio::task::spawn_blocking(move || DaemonStartupLock::acquire(&lock_home))
+                .await
+                .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??,
+        )
+    };
 
     if mode == HubMode::AttachOnly {
         return attach_to_running_hub(&agent_sock, &admin_sock, probe_timeout, request_timeout)
@@ -789,5 +800,45 @@ mod tests {
         assert_eq!(peers.peers[0].card.agent_id, "handoff-peer");
 
         hub2.shutdown_gracefully(Duration::from_secs(2)).await;
+    }
+
+    #[tokio::test]
+    async fn should_boot_under_caller_startup_lock_without_deadlock_while_enforcing_owner_lock() {
+        let dir = TempDir::new().unwrap();
+        let _parent_lock = DaemonStartupLock::acquire(dir.path()).unwrap();
+
+        let h1 = tokio::time::timeout(
+            Duration::from_secs(2),
+            start_or_attach_hub(
+                test_config(dir.path(), 0),
+                HubMode::HostOnly,
+                HubExtensions {
+                    caller_holds_startup_lock: true,
+                    ..Default::default()
+                },
+            ),
+        )
+        .await
+        .expect("must not deadlock when parent holds DaemonStartupLock")
+        .unwrap();
+
+        let hub1 = match h1 {
+            HubHandle::Hosted(h) => h,
+            HubHandle::Attached { .. } => panic!("expected Hosted"),
+        };
+
+        // Even with caller_holds_startup_lock, owner.lock still blocks a second HostOnly hub.
+        let dup = start_or_attach_hub(
+            test_config(dir.path(), 0),
+            HubMode::HostOnly,
+            HubExtensions {
+                caller_holds_startup_lock: true,
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(matches!(dup, Err(MbxError::Conflict(_))));
+
+        hub1.shutdown_gracefully(Duration::from_secs(2)).await;
     }
 }

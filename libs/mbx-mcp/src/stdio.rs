@@ -99,11 +99,33 @@ where
         }
     }
 
-    let running = server
+    let running = match server
         .clone()
         .serve_with_ct(transport, shutdown.child_token())
         .await
-        .map_err(|e| MbxError::Internal(format!("MCP stdio serve failed: {e}")))?;
+    {
+        Ok(running) => running,
+        Err(err) => {
+            if let Some(ref sock_path) = channel_socket_path {
+                let _ = fs::remove_file(sock_path);
+            }
+            if let Some(auth) = server.get_session_auth() {
+                let _ = tokio::time::timeout(
+                    Duration::from_secs(1),
+                    backend.unregister_agent(&auth, Some("mcp stdio closed".into())),
+                )
+                .await;
+                server.set_session_auth(None);
+            }
+            if matches!(
+                err,
+                rmcp::service::ServerInitializeError::ConnectionClosed(_)
+            ) {
+                return Ok(());
+            }
+            return Err(MbxError::Internal(format!("MCP stdio serve failed: {err}")));
+        }
+    };
 
     let child_ct = shutdown.child_token();
 

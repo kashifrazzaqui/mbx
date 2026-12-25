@@ -434,4 +434,56 @@ mod tests {
         assert_eq!(*backend.unregistered.lock().unwrap(), vec!["claude-test"]);
         assert!(!ch_sock.exists());
     }
+
+    #[tokio::test]
+    async fn should_unregister_and_exit_cleanly_when_stdio_closes_right_after_server_discover() {
+        let dir = TempDir::new().unwrap();
+        let backend = Arc::new(RecordingBackend::new());
+        let (mut client_write, server_read) = tokio::io::duplex(16 * 1024);
+        let (server_write, client_read) = tokio::io::duplex(16 * 1024);
+        let ct = CancellationToken::new();
+
+        let cfg = MbxMcpConfig {
+            working_dir: dir.path().to_path_buf(),
+            default_harness: "claude".into(),
+            explicit_agent_id: Some("discover-only".into()),
+            ..Default::default()
+        };
+
+        let srv_backend = backend.clone();
+        let srv_task = tokio::spawn(async move {
+            run_on_async_rw(srv_backend, cfg, server_read, server_write, ct, true).await
+        });
+
+        let discover_req = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "server/discover",
+            "params": {
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientInfo": { "name": "probe", "version": "1.0" },
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                }
+            }
+        });
+        client_write
+            .write_all(format!("{discover_req}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut reader = BufReader::new(client_read);
+        let mut line = String::new();
+        reader.read_line(&mut line).await.unwrap();
+        assert!(line.contains("ttlMs"));
+
+        // Close stdin immediately without sending `initialize`.
+        drop(client_write);
+        let res = tokio::time::timeout(Duration::from_secs(2), srv_task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(res.is_ok(), "expected clean EOF Ok(()), got {res:?}");
+        assert_eq!(*backend.registered.lock().unwrap(), vec!["discover-only"]);
+        assert_eq!(*backend.unregistered.lock().unwrap(), vec!["discover-only"]);
+    }
 }

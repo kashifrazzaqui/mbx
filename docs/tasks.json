@@ -558,9 +558,10 @@
       "spec": "services/mbx/spec.md#daemon-lifecycle",
       "needs": [
         "mbx-http.embedded-hub",
-        "mbx-mcp.transports"
+        "mbx-mcp.transports",
+        "mbx-http.embedded-hub.fix-1"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx.cli-surface": {
@@ -570,7 +571,7 @@
       "needs": [
         "mbx.daemon-lifecycle"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx.harness-launchers": {
@@ -580,7 +581,7 @@
       "needs": [
         "mbx.cli-surface"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx.hooks-doctor-skill": {
@@ -590,7 +591,7 @@
       "needs": [
         "mbx.cli-surface"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx.live-debug-window": {
@@ -600,7 +601,7 @@
       "needs": [
         "mbx.cli-surface"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx.agent-harness-e2e": {
@@ -610,9 +611,30 @@
       "needs": [
         "mbx.harness-launchers",
         "mbx.hooks-doctor-skill",
-        "mbx.live-debug-window"
+        "mbx.live-debug-window",
+        "mbx-mcp.transports.fix-1"
       ],
-      "status": "todo",
+      "status": "done",
+      "note": ""
+    },
+    "mbx-http.embedded-hub.fix-1": {
+      "package": "mbx-http",
+      "title": "Fix: avoid daemon.lock self-deadlock when auto-spawning daemon child",
+      "spec": "",
+      "needs": [
+        "mbx-http.embedded-hub"
+      ],
+      "status": "done",
+      "note": ""
+    },
+    "mbx-mcp.transports.fix-1": {
+      "package": "mbx-mcp",
+      "title": "Fix: clean unregister and EOF exit for server/discover-only stdio sessions",
+      "spec": "",
+      "needs": [
+        "mbx-mcp.transports"
+      ],
+      "status": "done",
       "note": ""
     }
   },
@@ -1623,6 +1645,126 @@
       "at": "2026-12-25T02:03:40+00:00",
       "event": "status",
       "task": "mbx-http.embedded-hub",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:05:13+00:00",
+      "event": "add",
+      "task": "mbx-http.embedded-hub.fix-1",
+      "detail": "mbx-http: Fix: avoid daemon.lock self-deadlock when auto-spawning daemon child"
+    },
+    {
+      "at": "2026-12-25T02:05:26+00:00",
+      "event": "status",
+      "task": "mbx-http.embedded-hub.fix-1",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:05:26+00:00",
+      "event": "link",
+      "task": "mbx.daemon-lifecycle",
+      "detail": "needs mbx-http.embedded-hub.fix-1"
+    },
+    {
+      "at": "2026-12-25T02:05:44+00:00",
+      "event": "status",
+      "task": "mbx-http.embedded-hub.fix-1",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:05:56+00:00",
+      "event": "status",
+      "task": "mbx.daemon-lifecycle",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:07:58+00:00",
+      "event": "status",
+      "task": "mbx.daemon-lifecycle",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:09:45+00:00",
+      "event": "status",
+      "task": "mbx.cli-surface",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:10:22+00:00",
+      "event": "status",
+      "task": "mbx.cli-surface",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:11:28+00:00",
+      "event": "status",
+      "task": "mbx.harness-launchers",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:12:00+00:00",
+      "event": "status",
+      "task": "mbx.harness-launchers",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:12:50+00:00",
+      "event": "status",
+      "task": "mbx.hooks-doctor-skill",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:13:19+00:00",
+      "event": "status",
+      "task": "mbx.hooks-doctor-skill",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:13:35+00:00",
+      "event": "status",
+      "task": "mbx.live-debug-window",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:13:51+00:00",
+      "event": "status",
+      "task": "mbx.live-debug-window",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:15:13+00:00",
+      "event": "status",
+      "task": "mbx.agent-harness-e2e",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:16:03+00:00",
+      "event": "add",
+      "task": "mbx-mcp.transports.fix-1",
+      "detail": "mbx-mcp: Fix: clean unregister and EOF exit for server/discover-only stdio sessions"
+    },
+    {
+      "at": "2026-12-25T02:17:14+00:00",
+      "event": "link",
+      "task": "mbx.agent-harness-e2e",
+      "detail": "needs mbx-mcp.transports.fix-1"
+    },
+    {
+      "at": "2026-12-25T02:17:14+00:00",
+      "event": "status",
+      "task": "mbx-mcp.transports.fix-1",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T02:17:35+00:00",
+      "event": "status",
+      "task": "mbx-mcp.transports.fix-1",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T02:18:55+00:00",
+      "event": "status",
+      "task": "mbx.agent-harness-e2e",
       "detail": "in_progress → done"
     }
   ]

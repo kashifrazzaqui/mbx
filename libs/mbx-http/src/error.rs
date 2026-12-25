@@ -61,14 +61,20 @@ pub fn error_from_http(status: StatusCode, body: &[u8]) -> MbxError {
             "unauthorized" => MbxError::Unauthorized(msg),
             "forbidden" => MbxError::Forbidden(msg),
             "invalid_input" => MbxError::InvalidInput(msg),
-            "payload_too_large" => MbxError::PayloadTooLarge {
-                max_bytes: 0,
-                actual_bytes: 0,
-            },
-            "loop_guard_exceeded" => MbxError::LoopGuardExceeded {
-                hop_count: 0,
-                max_hops: 0,
-            },
+            "payload_too_large" => {
+                let nums = extract_usize_numbers(&msg);
+                MbxError::PayloadTooLarge {
+                    actual_bytes: nums.first().copied().unwrap_or(0),
+                    max_bytes: nums.get(1).copied().unwrap_or(0),
+                }
+            }
+            "loop_guard_exceeded" => {
+                let nums = extract_usize_numbers(&msg);
+                MbxError::LoopGuardExceeded {
+                    hop_count: nums.first().copied().unwrap_or(0) as u32,
+                    max_hops: nums.get(1).copied().unwrap_or(0) as u32,
+                }
+            }
             "rate_limited" => MbxError::RateLimited(msg),
             "paused" => MbxError::Paused(msg),
             "integrity_error" => MbxError::IntegrityError(msg),
@@ -102,4 +108,11 @@ pub fn error_from_http(status: StatusCode, body: &[u8]) -> MbxError {
         StatusCode::SERVICE_UNAVAILABLE => MbxError::Paused(fallback),
         _ => MbxError::Internal(fallback),
     }
+}
+
+fn extract_usize_numbers(s: &str) -> Vec<usize> {
+    s.split(|c: char| !c.is_ascii_digit())
+        .filter(|tok| !tok.is_empty())
+        .filter_map(|tok| tok.parse::<usize>().ok())
+        .collect()
 }

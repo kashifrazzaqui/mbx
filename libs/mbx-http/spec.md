@@ -158,6 +158,10 @@ pub struct HubExtensions {
     pub extra_wake_adapters: Vec<Arc<dyn WakeTransport>>,
     pub peer_sync: Option<Arc<dyn PeerSyncPort>>,
     pub bind_tcp: bool, // false for kcode default; true for standalone daemon
+    /// Set to `true` ONLY when the parent process already holds `DaemonStartupLock`
+    /// while spawning `mbx daemon run`, preventing a self-deadlock on `daemon.lock`
+    /// while `owner.lock` still enforces strict single-host mutual exclusion.
+    pub caller_holds_startup_lock: bool,
     /// Optional hook to mount extra routes (e.g. `services/mbx`'s `/mcp` service)
     /// onto the loopback TCP router BEFORE `harden_loopback_router` wraps it with
     /// Origin/Host/Bearer guards. Keeps `mbx-http` completely free of `rmcp`.

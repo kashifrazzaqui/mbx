@@ -1,0 +1,70 @@
+use std::path::Path;
+
+use mbx_http::MbxClient;
+use mbx_types::{MbxConfig, MbxError, WakeDescriptor, WakeStrategy};
+use tokio::process::Command;
+
+use crate::launcher::codex::wait_child_with_signals;
+use crate::launcher::{LaunchOptions, cleanup_launched_agent, register_for_launch};
+
+pub async fn run(
+    client: &MbxClient,
+    config: &MbxConfig,
+    home: &Path,
+    cwd: &Path,
+    opts: LaunchOptions,
+) -> Result<u8, MbxError> {
+    let bin = opts.binary_override.unwrap_or_else(|| "agy".into());
+
+    let wake = if let Some(ep) = opts.acp_endpoint {
+        WakeDescriptor {
+            strategy: WakeStrategy::AcpPrompt,
+            endpoint: Some(ep),
+            target_id: None,
+            policy: config.wake_default_policy,
+            cooldown_secs: config.wake_default_cooldown_secs,
+            auth_token_env: None,
+        }
+    } else {
+        WakeDescriptor {
+            strategy: WakeStrategy::None,
+            endpoint: None,
+            target_id: None,
+            policy: config.wake_default_policy,
+            cooldown_secs: config.wake_default_cooldown_secs,
+            auth_token_env: None,
+        }
+    };
+
+    let (_reg, auth) = register_for_launch(
+        client,
+        home,
+        cwd,
+        "agy",
+        opts.agent_id,
+        wake,
+        Some(std::process::id()),
+    )
+    .await?;
+
+    let mut child = match Command::new(&bin)
+        .args(&opts.extra_args)
+        .env("MBX_HOME", home)
+        .env("MBX_AGENT_ID", &auth.agent_id)
+        .env("MBX_AGENT_TOKEN", &auth.agent_token)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            cleanup_launched_agent(client, home, &auth, cwd, "spawn_failed").await;
+            return Err(MbxError::Internal(format!(
+                "failed to spawn {}: {e}",
+                bin.display()
+            )));
+        }
+    };
+
+    let exit_code = wait_child_with_signals(&mut child).await;
+    cleanup_launched_agent(client, home, &auth, cwd, "launcher_exit").await;
+    Ok(exit_code)
+}
