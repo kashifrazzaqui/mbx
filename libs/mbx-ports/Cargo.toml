@@ -1,0 +1,16 @@
+[package]
+name = "mbx-ports"
+description = "Zero-implementation trait boundaries (store, scrubber, wake, peer sync, process probe, backend) for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+mbx-audit.workspace = true
+mbx-blobs.workspace = true
+
+async-trait.workspace = true
+tokio.workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "mbx-broker"
+description = "Pure transport-free presence, discovery, pub/sub routing, and direct messaging broker engine for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+mbx-clock.workspace = true
+mbx-crypto.workspace = true
+mbx-audit.workspace = true
+mbx-blobs.workspace = true
+mbx-ports.workspace = true
+mbx-project-detect.workspace = true
+mbx-wake.workspace = true
+
+tokio.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+mbx-store-sqlite.workspace = true
+tempfile.workspace = true

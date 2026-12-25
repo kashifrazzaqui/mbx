@@ -1,0 +1,19 @@
+[package]
+name = "mbx-project-detect"
+description = "Local workspace git/stack/.mbx.toml inspector and process liveness probe for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+
+serde.workspace = true
+toml.workspace = true
+libc.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

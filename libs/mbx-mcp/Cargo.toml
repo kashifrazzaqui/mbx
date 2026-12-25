@@ -1,0 +1,24 @@
+[package]
+name = "mbx-mcp"
+description = "MCP 2026-07-28 server handler (rmcp v3.17) over MbxBackend with stdio shim, Streamable HTTP, subscriptions/listen, and Skills over MCP."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+mbx-ports.workspace = true
+mbx-project-detect.workspace = true
+
+rmcp.workspace = true
+http.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+anyhow.workspace = true

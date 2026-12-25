@@ -1,0 +1,51 @@
+[package]
+name = "mbx"
+description = "Standalone mbx / agent-mbx binary: always-on daemon, MCP 2026-07-28 server, CLI, hooks, watch stream, and harness launchers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "mbx"
+path = "src/bin/mbx.rs"
+
+[[bin]]
+name = "agent-mbx"
+path = "src/bin/agent-mbx.rs"
+
+[dependencies]
+mbx-types.workspace = true
+mbx-clock.workspace = true
+mbx-crypto.workspace = true
+mbx-audit.workspace = true
+mbx-blobs.workspace = true
+mbx-ports.workspace = true
+mbx-project-detect.workspace = true
+mbx-store-sqlite.workspace = true
+mbx-scrub-asec.workspace = true
+mbx-wake.workspace = true
+mbx-broker.workspace = true
+mbx-http.workspace = true
+mbx-mcp.workspace = true
+
+axum.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+clap.workspace = true
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+chrono.workspace = true
+libc.workspace = true
+futures.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+reqwest.workspace = true
+rmcp.workspace = true

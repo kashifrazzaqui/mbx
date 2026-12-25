@@ -1,0 +1,17 @@
+[package]
+name = "mbx-blobs"
+description = "Content-addressed immutable SHA-256 blob store with size caps and retention GC for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+serde.workspace = true
+schemars.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true

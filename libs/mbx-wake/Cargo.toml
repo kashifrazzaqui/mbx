@@ -1,0 +1,31 @@
+[package]
+name = "mbx-wake"
+description = "Harness idle-wake and mid-turn steering adapters plus cooldown coordinator for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+mbx-clock.workspace = true
+mbx-ports.workspace = true
+
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile.workspace = true

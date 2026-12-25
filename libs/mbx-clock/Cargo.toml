@@ -1,0 +1,11 @@
+[package]
+name = "mbx-clock"
+description = "Wall-clock and monotonic time abstraction with deterministic test clocks for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true

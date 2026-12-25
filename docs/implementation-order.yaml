@@ -1,0 +1,52 @@
+# Canonical bottom-up build order for `mbx`
+# Validated and expanded into per-package spec.md / arch.md / docs/tasks.json by `/m-impl`.
+
+implementation_order:
+  - batch: 1
+    tier: 0
+    libs:
+      - mbx-clock
+      - mbx-crypto
+      - mbx-types
+      - mbx-audit
+      - mbx-blobs
+    services: []
+
+  - batch: 2
+    tier: 1
+    depends_on: [1]
+    libs:
+      - mbx-ports
+      - mbx-project-detect
+    services: []
+
+  - batch: 3
+    tier: 2
+    depends_on: [1, 2]
+    libs:
+      - mbx-store-sqlite
+      - mbx-scrub-asec
+      - mbx-wake
+      - mbx-mcp
+    services: []
+
+  - batch: 4
+    tier: 3
+    depends_on: [1, 2, 3]
+    libs:
+      - mbx-broker
+    services: []
+
+  - batch: 5
+    tier: 4
+    depends_on: [1, 2, 3, 4]
+    libs:
+      - mbx-http
+    services: []
+
+  - batch: 6
+    tier: 5
+    depends_on: [1, 2, 3, 4, 5]
+    libs: []
+    services:
+      - mbx

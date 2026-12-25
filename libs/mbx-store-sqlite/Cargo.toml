@@ -1,0 +1,26 @@
+[package]
+name = "mbx-store-sqlite"
+description = "Durable SQLite WAL storage implementation of MbxStore for mbx."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+mbx-types.workspace = true
+mbx-clock.workspace = true
+mbx-crypto.workspace = true
+mbx-ports.workspace = true
+
+sqlx.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

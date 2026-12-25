@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+members = [
+    "libs/mbx-clock",
+    "libs/mbx-crypto",
+    "libs/mbx-types",
+    "libs/mbx-audit",
+    "libs/mbx-blobs",
+    "libs/mbx-ports",
+    "libs/mbx-project-detect",
+    "libs/mbx-store-sqlite",
+    "libs/mbx-scrub-asec",
+    "libs/mbx-wake",
+    "libs/mbx-mcp",
+    "libs/mbx-broker",
+    "libs/mbx-http",
+    "services/mbx",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license-file = "LICENSE"
+repository = "https://github.com/kashifrazzaqui/mbx"
+
+[workspace.dependencies]
+# Internal workspace libraries
+mbx-clock = { path = "libs/mbx-clock" }
+mbx-crypto = { path = "libs/mbx-crypto" }
+mbx-types = { path = "libs/mbx-types" }
+mbx-audit = { path = "libs/mbx-audit" }
+mbx-blobs = { path = "libs/mbx-blobs" }
+mbx-ports = { path = "libs/mbx-ports" }
+mbx-project-detect = { path = "libs/mbx-project-detect" }
+mbx-store-sqlite = { path = "libs/mbx-store-sqlite" }
+mbx-scrub-asec = { path = "libs/mbx-scrub-asec" }
+mbx-wake = { path = "libs/mbx-wake" }
+mbx-mcp = { path = "libs/mbx-mcp" }
+mbx-broker = { path = "libs/mbx-broker" }
+mbx-http = { path = "libs/mbx-http" }
+
+# Async, HTTP/2 & WebSocket
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt", "io"] }
+tokio-tungstenite = "0.26"
+axum = { version = "0.8", features = ["http2", "json", "query", "tokio"] }
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+http = "1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+tower-service = "0.3"
+bytes = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "stream"] }
+futures = "0.3"
+async-trait = "0.1"
+
+# Persistence (aligned with kcode's sqlx 0.9 SQLite setup)
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "chrono"] }
+
+# MCP 2026-07-28 + 2025-11-25 (isolated to libs/mbx-mcp and services/mbx)
+rmcp = { version = "3.17", default-features = false, features = ["base64", "macros", "schemars", "server", "transport-io", "transport-streamable-http-server"] }
+schemars = { version = "1", features = ["chrono04"] }
+
+# Crypto, identity & matching
+ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
+sha2 = "0.11"
+hex = "0.4"
+base64 = "0.23"
+rand = "0.10"
+zeroize = { version = "1.8", features = ["derive"] }
+globset = "0.4"
+
+# CLI, PTY & utilities
+clap = { version = "4", features = ["derive"] }
+portable-pty = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+libc = "0.2"
+tempfile = "3"

@@ -1,0 +1,14 @@
+/target
+*.sock
+*.lock
+!Cargo.lock
+*.log
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
