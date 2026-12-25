@@ -277,7 +277,7 @@
         "mbx-clock.clock-trait",
         "mbx-crypto.hashing-and-tokens"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-store-sqlite.agents-and-subs": {
@@ -287,7 +287,7 @@
       "needs": [
         "mbx-store-sqlite.lifecycle-and-schema"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-store-sqlite.causal-feeds": {
@@ -297,7 +297,7 @@
       "needs": [
         "mbx-store-sqlite.agents-and-subs"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-store-sqlite.messages-ack-purge": {
@@ -307,7 +307,7 @@
       "needs": [
         "mbx-store-sqlite.causal-feeds"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-scrub-asec.asec-scrubber": {
@@ -317,7 +317,7 @@
       "needs": [
         "mbx-ports.message-scrubber"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-wake.endpoint-validation": {
@@ -327,7 +327,7 @@
       "needs": [
         "mbx-types.errors-and-validation"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-wake.coordinator": {
@@ -339,7 +339,7 @@
         "mbx-clock.fake-clock",
         "mbx-wake.endpoint-validation"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-wake.adapters-native": {
@@ -349,7 +349,7 @@
       "needs": [
         "mbx-wake.coordinator"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-wake.adapters-uds-webhook": {
@@ -359,7 +359,7 @@
       "needs": [
         "mbx-wake.coordinator"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-mcp.protocol-2026": {
@@ -370,7 +370,7 @@
         "mbx-ports.mbx-backend",
         "mbx-project-detect.project-inspection"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-mcp.tools": {
@@ -380,7 +380,7 @@
       "needs": [
         "mbx-mcp.protocol-2026"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-mcp.resources-and-subs": {
@@ -390,7 +390,7 @@
       "needs": [
         "mbx-mcp.protocol-2026"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-mcp.transports": {
@@ -401,7 +401,7 @@
         "mbx-mcp.tools",
         "mbx-mcp.resources-and-subs"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.auth-and-presence": {
@@ -1311,6 +1311,162 @@
       "at": "2026-12-25T01:26:54+00:00",
       "event": "status",
       "task": "mbx-project-detect.project-inspection",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:27:55+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.lifecycle-and-schema",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:28:39+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.lifecycle-and-schema",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:29:45+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.agents-and-subs",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:30:31+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.agents-and-subs",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:30:54+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.causal-feeds",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:31:03+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.causal-feeds",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:32:15+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.messages-ack-purge",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:32:54+00:00",
+      "event": "status",
+      "task": "mbx-store-sqlite.messages-ack-purge",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:32:54+00:00",
+      "event": "status",
+      "task": "mbx-scrub-asec.asec-scrubber",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:33:45+00:00",
+      "event": "status",
+      "task": "mbx-wake.endpoint-validation",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:33:45+00:00",
+      "event": "status",
+      "task": "mbx-scrub-asec.asec-scrubber",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:34:18+00:00",
+      "event": "status",
+      "task": "mbx-wake.endpoint-validation",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:34:41+00:00",
+      "event": "status",
+      "task": "mbx-wake.coordinator",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:34:50+00:00",
+      "event": "status",
+      "task": "mbx-wake.coordinator",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:35:59+00:00",
+      "event": "status",
+      "task": "mbx-wake.adapters-uds-webhook",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:35:59+00:00",
+      "event": "status",
+      "task": "mbx-wake.adapters-native",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:36:21+00:00",
+      "event": "status",
+      "task": "mbx-wake.adapters-uds-webhook",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:36:21+00:00",
+      "event": "status",
+      "task": "mbx-wake.adapters-native",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:37:00+00:00",
+      "event": "status",
+      "task": "mbx-mcp.protocol-2026",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:38:06+00:00",
+      "event": "status",
+      "task": "mbx-mcp.protocol-2026",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:38:19+00:00",
+      "event": "status",
+      "task": "mbx-mcp.resources-and-subs",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:38:19+00:00",
+      "event": "status",
+      "task": "mbx-mcp.tools",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:40:07+00:00",
+      "event": "status",
+      "task": "mbx-mcp.resources-and-subs",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:40:07+00:00",
+      "event": "status",
+      "task": "mbx-mcp.tools",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:40:57+00:00",
+      "event": "status",
+      "task": "mbx-mcp.transports",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:41:23+00:00",
+      "event": "status",
+      "task": "mbx-mcp.transports",
       "detail": "in_progress → done"
     }
   ]

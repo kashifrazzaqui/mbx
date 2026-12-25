@@ -99,6 +99,7 @@ pub async fn run_stdio(
 pub fn streamable_http_service(
     backend: Arc<dyn MbxBackend>,
     config: MbxMcpConfig,
+    allowed_hosts: Vec<String>,
     shutdown: CancellationToken,
 ) -> rmcp::transport::StreamableHttpService<MbxMcpServer, rmcp::transport::streamable_http_server::session::local::LocalSessionManager>;
 ```
