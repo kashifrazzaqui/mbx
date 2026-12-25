@@ -11,6 +11,7 @@ use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use mbx_types::MbxError;
 use tokio::net::{TcpListener, UnixListener};
+use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -54,8 +55,10 @@ pub async fn serve_uds_listener(
 ) {
     let graceful = GracefulShutdown::new();
     let builder = AutoServerBuilder::new(TokioExecutor::new());
+    let mut conns = JoinSet::new();
 
     loop {
+        while conns.try_join_next().is_some() {}
         tokio::select! {
             _ = shutdown.cancelled() => break,
             accept_res = listener.accept() => {
@@ -65,7 +68,7 @@ pub async fn serve_uds_listener(
                         let svc = TowerToHyperService::new(router.clone());
                         let conn = builder.serve_connection_with_upgrades(io, svc);
                         let fut = graceful.watch(conn.into_owned());
-                        tokio::spawn(async move {
+                        conns.spawn(async move {
                             if let Err(err) = fut.await {
                                 tracing::debug!(error = %err, "UDS connection closed with error");
                             }
@@ -81,6 +84,8 @@ pub async fn serve_uds_listener(
     }
 
     let _ = tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, graceful.shutdown()).await;
+    conns.abort_all();
+    while conns.join_next().await.is_some() {}
 }
 
 /// Binds a `0600` Unix Domain Socket at `socket_path` and serves `router` until `shutdown`.
@@ -102,8 +107,10 @@ pub async fn serve_tcp(
 ) -> Result<(), MbxError> {
     let graceful = GracefulShutdown::new();
     let builder = AutoServerBuilder::new(TokioExecutor::new());
+    let mut conns = JoinSet::new();
 
     loop {
+        while conns.try_join_next().is_some() {}
         tokio::select! {
             _ = shutdown.cancelled() => break,
             accept_res = listener.accept() => {
@@ -114,7 +121,7 @@ pub async fn serve_tcp(
                         let svc = TowerToHyperService::new(router.clone());
                         let conn = builder.serve_connection_with_upgrades(io, svc);
                         let fut = graceful.watch(conn.into_owned());
-                        tokio::spawn(async move {
+                        conns.spawn(async move {
                             if let Err(err) = fut.await {
                                 tracing::debug!(error = %err, "TCP connection closed with error");
                             }
@@ -130,6 +137,8 @@ pub async fn serve_tcp(
     }
 
     let _ = tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, graceful.shutdown()).await;
+    conns.abort_all();
+    while conns.join_next().await.is_some() {}
     Ok(())
 }
 

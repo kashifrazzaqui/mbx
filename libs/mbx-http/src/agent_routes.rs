@@ -17,6 +17,7 @@ use mbx_types::{
 };
 use serde::Deserialize;
 use tokio::sync::broadcast::error::RecvError;
+use tokio_util::sync::CancellationToken;
 
 use crate::error::ApiError;
 use crate::middleware::{extract_optional_agent_auth, extract_required_agent_auth};
@@ -27,6 +28,7 @@ pub const HEADER_BLOB_NAME: &str = "x-mbx-blob-name";
 struct AgentState {
     backend: Arc<dyn MbxBackend>,
     blob_max_bytes: usize,
+    shutdown: CancellationToken,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -84,9 +86,20 @@ struct EventsQuery {
 /// Builds the Agent-facing Axum router (`/healthz`, `/v1/*`).
 /// Never mounts `/admin/v1/*`.
 pub fn agent_router(backend: Arc<dyn MbxBackend>, blob_max_bytes: usize) -> Router {
+    agent_router_with_shutdown(backend, blob_max_bytes, CancellationToken::new())
+}
+
+/// Builds the Agent-facing Axum router wired to a hub `shutdown` token so active
+/// `/v1/events` SSE streams close cleanly as soon as shutdown starts.
+pub fn agent_router_with_shutdown(
+    backend: Arc<dyn MbxBackend>,
+    blob_max_bytes: usize,
+    shutdown: CancellationToken,
+) -> Router {
     let state = AgentState {
         backend,
         blob_max_bytes,
+        shutdown,
     };
 
     let blob_upload_route =
@@ -453,30 +466,38 @@ async fn stream_events(
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     let filters = EventFilters::from_query(query)?;
     let rx = state.backend.subscribe_live_events();
+    let shutdown = state.shutdown.clone();
 
-    let sse_stream = stream::unfold((rx, filters), |(mut rx, filters)| async move {
-        loop {
-            match rx.recv().await {
-                Ok(ev) => {
-                    if !filters.matches(&ev) {
-                        continue;
+    let sse_stream = stream::unfold(
+        (rx, filters, shutdown),
+        |(mut rx, filters, shutdown)| async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = shutdown.cancelled() => return None,
+                    recv = rx.recv() => match recv {
+                        Ok(ev) => {
+                            if !filters.matches(&ev) {
+                                continue;
+                            }
+                            let Ok(json) = serde_json::to_string(&ev) else {
+                                continue;
+                            };
+                            let frame = Event::default().event(live_event_name(&ev)).data(json);
+                            return Some((Ok(frame), (rx, filters, shutdown)));
+                        }
+                        Err(RecvError::Lagged(skipped)) => {
+                            let frame = Event::default()
+                                .event("resync")
+                                .data(serde_json::json!({ "skipped": skipped }).to_string());
+                            return Some((Ok(frame), (rx, filters, shutdown)));
+                        }
+                        Err(RecvError::Closed) => return None,
                     }
-                    let Ok(json) = serde_json::to_string(&ev) else {
-                        continue;
-                    };
-                    let frame = Event::default().event(live_event_name(&ev)).data(json);
-                    return Some((Ok(frame), (rx, filters)));
                 }
-                Err(RecvError::Lagged(skipped)) => {
-                    let frame = Event::default()
-                        .event("resync")
-                        .data(serde_json::json!({ "skipped": skipped }).to_string());
-                    return Some((Ok(frame), (rx, filters)));
-                }
-                Err(RecvError::Closed) => return None,
             }
-        }
-    });
+        },
+    );
 
     Ok(Sse::new(sse_stream).keep_alive(
         KeepAlive::new()

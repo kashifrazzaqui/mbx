@@ -86,6 +86,14 @@ pub fn load_config(overrides: ConfigOverrides) -> Result<MbxConfig, MbxError>;
 /// Builds the raw Agent UDS router (no TCP Bearer/Host checks; `0600` UDS perms apply).
 pub fn agent_router(backend: Arc<dyn MbxBackend>, blob_max_bytes: usize) -> axum::Router;
 
+/// Builds the Agent UDS router wired to a hub `shutdown` token so active `/v1/events`
+/// SSE streams close immediately when shutdown begins.
+pub fn agent_router_with_shutdown(
+    backend: Arc<dyn MbxBackend>,
+    blob_max_bytes: usize,
+    shutdown: CancellationToken,
+) -> axum::Router;
+
 /// Wraps an Axum router (Agent routes + optional `/mcp` service) with:
 /// 1. Origin header rejection (`403 Forbidden` if any `Origin` header is present)
 /// 2. Host header allow-list check (`403 Forbidden` if host not in `allowed_hosts`)
@@ -201,11 +209,12 @@ pub async fn start_or_attach_hub(
     ext: HubExtensions,
 ) -> Result<HubHandle, MbxError>;
 
-/// Acquires `<home>/run/daemon.lock` exclusively (RAII guard) so standalone CLI
-/// auto-start and embedded `kcode` serialize cleanly.
+/// Acquires `<home>/run/daemon.lock` exclusively (RAII guard) with a bounded timeout
+/// so standalone CLI auto-start and embedded `kcode` serialize cleanly without hanging.
 pub struct DaemonStartupLock { /* File with LOCK_EX */ }
 impl DaemonStartupLock {
     pub fn acquire(home: &Path) -> Result<Self, MbxError>;
+    pub fn acquire_with_timeout(home: &Path, timeout: Duration) -> Result<Self, MbxError>;
 }
 ```
 

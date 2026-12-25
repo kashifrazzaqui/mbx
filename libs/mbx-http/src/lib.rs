@@ -8,7 +8,7 @@ pub mod middleware;
 pub mod server;
 
 pub use admin_routes::{DebugToggleResponse, EvictResponse, ShutdownResponse, admin_router};
-pub use agent_routes::{HEADER_BLOB_NAME, agent_router};
+pub use agent_routes::{HEADER_BLOB_NAME, agent_router, agent_router_with_shutdown};
 pub use client::{MbxAdminClient, MbxClient};
 pub use config::{ConfigOverrides, expand_tilde, load_config, load_config_with_env};
 pub use error::{ApiError, ErrorBody, ErrorEnvelope, error_from_http, status_for_error};

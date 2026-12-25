@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::admin_routes::admin_router;
-use crate::agent_routes::agent_router;
+use crate::agent_routes::agent_router_with_shutdown;
 use crate::client::{MbxAdminClient, MbxClient};
 use crate::config::expand_tilde;
 use crate::middleware::harden_loopback_router;
@@ -62,14 +62,21 @@ pub struct HubExtensions {
     pub extra_tcp_routes: Option<ExtraTcpRoutesFactory>,
 }
 
+const DEFAULT_STARTUP_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
+const STARTUP_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(25);
+
 /// Acquires `<home>/run/daemon.lock` exclusively (RAII guard) so standalone CLI
-/// auto-start and embedded `kcode` serialize cleanly.
+/// auto-start and embedded `kcode` serialize cleanly without ever blocking unboundedly.
 pub struct DaemonStartupLock {
     file: File,
 }
 
 impl DaemonStartupLock {
     pub fn acquire(home: &Path) -> Result<Self, MbxError> {
+        Self::acquire_with_timeout(home, DEFAULT_STARTUP_LOCK_TIMEOUT)
+    }
+
+    pub fn acquire_with_timeout(home: &Path, timeout: Duration) -> Result<Self, MbxError> {
         let run_dir = home.join("run");
         ensure_private_dir(home)?;
         ensure_private_dir(&run_dir)?;
@@ -77,13 +84,30 @@ impl DaemonStartupLock {
         let file = open_private_lock_file(&lock_path)?;
         #[cfg(unix)]
         {
-            let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
-            if rc != 0 {
+            let deadline = std::time::Instant::now() + timeout.max(Duration::from_millis(1));
+            loop {
+                let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+                if rc == 0 {
+                    break;
+                }
                 let err = std::io::Error::last_os_error();
-                return Err(MbxError::Internal(format!(
-                    "failed to acquire daemon startup lock {}: {err}",
-                    lock_path.display()
-                )));
+                let would_block = err.kind() == std::io::ErrorKind::WouldBlock
+                    || err.raw_os_error() == Some(libc::EWOULDBLOCK)
+                    || err.raw_os_error() == Some(libc::EAGAIN);
+                if !would_block {
+                    return Err(MbxError::Internal(format!(
+                        "failed to acquire daemon startup lock {}: {err}",
+                        lock_path.display()
+                    )));
+                }
+                if std::time::Instant::now() >= deadline {
+                    return Err(MbxError::Internal(format!(
+                        "timed out after {}ms waiting for daemon startup lock {}",
+                        timeout.as_millis(),
+                        lock_path.display()
+                    )));
+                }
+                std::thread::sleep(STARTUP_LOCK_POLL_INTERVAL);
             }
         }
         Ok(Self { file })
@@ -303,10 +327,13 @@ pub async fn start_or_attach_hub(
         None
     } else {
         let lock_home = home.clone();
+        let lock_timeout = Duration::from_millis(config.daemon_startup_timeout_ms.max(1000));
         Some(
-            tokio::task::spawn_blocking(move || DaemonStartupLock::acquire(&lock_home))
-                .await
-                .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??,
+            tokio::task::spawn_blocking(move || {
+                DaemonStartupLock::acquire_with_timeout(&lock_home, lock_timeout)
+            })
+            .await
+            .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??,
         )
     };
 
@@ -507,7 +534,7 @@ pub async fn start_or_attach_hub(
 
     tasks.push(broker.spawn_maintenance(maint_rx));
 
-    let agent_app = agent_router(broker.clone(), blob_max_bytes);
+    let agent_app = agent_router_with_shutdown(broker.clone(), blob_max_bytes, shutdown.clone());
     tasks.push(tokio::spawn(serve_uds_listener(
         agent_listener,
         agent_app,
@@ -522,7 +549,8 @@ pub async fn start_or_attach_hub(
     )));
 
     if let Some(listener) = tcp_listener {
-        let mut tcp_app = agent_router(broker.clone(), blob_max_bytes);
+        let mut tcp_app =
+            agent_router_with_shutdown(broker.clone(), blob_max_bytes, shutdown.clone());
         if let Some(extra_factory) = ext.extra_tcp_routes {
             let extra = extra_factory(broker.clone(), shutdown.clone());
             tcp_app = tcp_app.merge(extra);
@@ -840,5 +868,25 @@ mod tests {
         assert!(matches!(dup, Err(MbxError::Conflict(_))));
 
         hub1.shutdown_gracefully(Duration::from_secs(2)).await;
+    }
+
+    #[test]
+    fn should_time_out_cleanly_when_daemon_startup_lock_is_already_held() {
+        let dir = TempDir::new().unwrap();
+        let _held = DaemonStartupLock::acquire(dir.path()).unwrap();
+
+        let t0 = std::time::Instant::now();
+        let err = DaemonStartupLock::acquire_with_timeout(dir.path(), Duration::from_millis(120))
+            .err()
+            .expect("second lock acquisition must time out");
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "lock timeout took too long: {:?}",
+            t0.elapsed()
+        );
+        assert!(
+            err.to_string().contains("timed out"),
+            "unexpected error: {err}"
+        );
     }
 }
