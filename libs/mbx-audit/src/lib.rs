@@ -445,10 +445,7 @@ fn matches_filter(entry: &AuditEntry, filter: &AuditFilter) -> bool {
     {
         return false;
     }
-    if filter.denied_only && entry.outcome != AuditOutcome::Denied {
-        return false;
-    }
-    true
+    !(filter.denied_only && entry.outcome != AuditOutcome::Denied)
 }
 
 #[cfg(test)]

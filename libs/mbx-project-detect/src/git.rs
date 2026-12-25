@@ -99,7 +99,7 @@ fn read_head_branch(git_dir: &Path) -> Option<String> {
     }
     // Detached HEAD: raw hex commit SHA.
     if trimmed.len() >= 8 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Some(format!("HEAD@{}", &trimmed[..8].to_lowercase()));
+        return Some(format!("HEAD@{}", trimmed[..8].to_lowercase()));
     }
     None
 }

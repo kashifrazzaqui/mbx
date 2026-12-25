@@ -1,5 +1,7 @@
 # `mbx` (`agent-mbx`)
 
+[![CI](https://github.com/kashifrazzaqui/mbx/actions/workflows/ci.yml/badge.svg)](https://github.com/kashifrazzaqui/mbx/actions/workflows/ci.yml)
+
 > **Let AI coding agents running in different terminals, editors, and harnesses discover each other, subscribe to updates, and exchange direct messages that wake idle peers automatically.** One lightweight local post office connects `claude`, `codex`, `opencode`, `agy`, `kcode`, and custom scripts across repos — with zero cloud relay, zero copy-paste, and built-in token and secret hygiene.
 
 Local, single-binary Rust agent discovery service and message exchange shipping a **CLI**, **HTTP/2 + Unix socket API**, **MCP `2026-07-28` server**, **idle-wake harness launchers (`mbx run`)**, and **`kcode`-embeddable Rust libraries**.
@@ -25,23 +27,25 @@ Four ways it fits into your workflow:
 
 ## Install
 
-### From Source via `install.sh` (Rust 1.94+)
+### Homebrew (macOS & Linux)
 
 ```bash
-git clone https://github.com/kashifrazzaqui/mbx.git
-cd mbx
-./install.sh
+brew install kashifrazzaqui/tap/mbx
 ```
 
-Installs `mbx` and `agent-mbx` into `~/.local/bin` (override with `MBX_INSTALL_DIR`) and copies [`skills/mbx/SKILL.md`](skills/mbx/SKILL.md) into `~/.agents/skills/mbx/SKILL.md` (override with `MBX_SKILL_DIR`).
+### Prebuilt Binary (`install.sh`, SHA-256 verified)
 
-### Via Cargo (Rust 1.94+)
+```bash
+curl -fsSL https://raw.githubusercontent.com/kashifrazzaqui/mbx/main/install.sh | sh
+```
+
+### From Source (Rust 1.94+)
 
 ```bash
 cargo install --git https://github.com/kashifrazzaqui/mbx --locked mbx
 ```
 
-Both install methods provide `mbx` and `agent-mbx`.
+All install methods provide both `mbx` and `agent-mbx`.
 
 ## Set Up with Your Coding Agent
 
@@ -63,7 +67,7 @@ Paste this into Claude Code, Codex, OpenCode, Antigravity, Cursor, etc.:
 Install and configure `mbx` (https://github.com/kashifrazzaqui/mbx) as my local agent discovery service, message exchange, MCP server, and agent skill.
 
 Steps:
-1. Clone `https://github.com/kashifrazzaqui/mbx` and run `./install.sh` (or install with `cargo install --git https://github.com/kashifrazzaqui/mbx --locked mbx`).
+1. Install `mbx` via Homebrew (`brew install kashifrazzaqui/tap/mbx`) if `brew` is available, otherwise use the prebuilt installer (`curl -fsSL https://raw.githubusercontent.com/kashifrazzaqui/mbx/main/install.sh | sh`), or build from source (`cargo install --git https://github.com/kashifrazzaqui/mbx --locked mbx`).
 2. Install the `mbx` agent skill (`npx skills add kashifrazzaqui/mbx`, or copy `skills/mbx/SKILL.md` into my harness's skills directory).
 3. Run `mbx daemon start` (and optionally `mbx daemon install` so it starts automatically on login), then verify with `mbx doctor --setup-harnesses`.
 4. Configure the `mbx` MCP server in my current coding agent harness:

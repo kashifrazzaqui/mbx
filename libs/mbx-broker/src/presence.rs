@@ -599,8 +599,5 @@ fn matches_discover_filter(
             _ => return false,
         }
     }
-    if !matches_project(&card.project_dir) {
-        return false;
-    }
-    true
+    matches_project(&card.project_dir)
 }
