@@ -413,4 +413,127 @@ mod tests {
         assert!(wh_ssrf.detail.unwrap().contains("SSRF"));
         wh_srv.abort();
     }
+
+    #[tokio::test]
+    async fn should_discover_opencode_session_and_codex_thread_dynamically_when_target_id_omitted()
+    {
+        let clock = FakeClock::at_epoch_ms(1_700_000_000_000);
+        let coord = WakeCoordinator::with_default_adapters(
+            clock.shared(),
+            WakeCoordinatorConfig::default(),
+        );
+
+        // 1. OpenCode server returning sessions on GET /session and accepting prompt_async on latest.
+        let oc_prompted = Arc::new(Mutex::new(Vec::<String>::new()));
+        let oc_prompted_srv = oc_prompted.clone();
+        let oc_app = Router::new()
+            .route(
+                "/session",
+                axum::routing::get(|| async {
+                    Json(serde_json::json!([
+                        { "id": "sess-old", "time": { "updated": 100 } },
+                        { "id": "sess-latest", "time": { "updated": 500 } }
+                    ]))
+                }),
+            )
+            .route(
+                "/session/{id}/prompt_async",
+                post(
+                    move |axum::extract::Path(id): axum::extract::Path<String>,
+                          Json(_body): Json<serde_json::Value>| {
+                        let p = oc_prompted_srv.clone();
+                        async move {
+                            p.lock().unwrap().push(id);
+                            axum::http::StatusCode::ACCEPTED
+                        }
+                    },
+                ),
+            );
+        let oc_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let oc_addr = oc_listener.local_addr().unwrap();
+        let oc_srv = tokio::spawn(async move {
+            let _ = axum::serve(oc_listener, oc_app).await;
+        });
+
+        let oc_res = coord
+            .dispatch(
+                &WakeTarget {
+                    agent_id: "oc-auto".into(),
+                    status: AgentStatus::Idle,
+                    wake: WakeDescriptor {
+                        strategy: WakeStrategy::OpenCodeHttp,
+                        endpoint: Some(format!("http://{oc_addr}")),
+                        target_id: None,
+                        policy: WakePolicy::DirectAndUrgent,
+                        cooldown_secs: 0,
+                        ..Default::default()
+                    },
+                },
+                &sample_signal(false),
+                None,
+                false,
+            )
+            .await;
+        assert_eq!(oc_res.status, WakeStatus::Woken, "got {oc_res:?}");
+        assert_eq!(*oc_prompted.lock().unwrap(), vec!["sess-latest"]);
+        oc_srv.abort();
+
+        // 2. Codex server requiring initialize + thread/list before turn/start when target_id is None.
+        let codex_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let codex_addr = codex_listener.local_addr().unwrap();
+        let codex_log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let codex_log_srv = codex_log.clone();
+        let codex_srv = tokio::spawn(async move {
+            if let Ok((stream, _)) = codex_listener.accept().await {
+                let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+                while let Some(Ok(Message::Text(txt))) = ws.next().await {
+                    let req: serde_json::Value = serde_json::from_str(&txt).unwrap();
+                    let method = req["method"].as_str().unwrap_or("").to_owned();
+                    codex_log_srv.lock().unwrap().push(method.clone());
+                    let Some(id) = req.get("id").cloned() else {
+                        continue; // notification (`initialized`)
+                    };
+                    let result = match method.as_str() {
+                        "initialize" => serde_json::json!({ "userAgent": "codex-mock" }),
+                        "thread/list" => {
+                            serde_json::json!({ "data": [{ "id": "thr-discovered" }] })
+                        }
+                        "turn/start" => {
+                            assert_eq!(req["params"]["threadId"], "thr-discovered");
+                            serde_json::json!({ "turn": { "id": "turn-1" } })
+                        }
+                        other => panic!("unexpected method {other}"),
+                    };
+                    let reply = serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result });
+                    let _ = ws.send(Message::Text(reply.to_string().into())).await;
+                }
+            }
+        });
+
+        let codex_res = coord
+            .dispatch(
+                &WakeTarget {
+                    agent_id: "codex-auto".into(),
+                    status: AgentStatus::Idle,
+                    wake: WakeDescriptor {
+                        strategy: WakeStrategy::CodexWs,
+                        endpoint: Some(format!("ws://{codex_addr}")),
+                        target_id: None,
+                        policy: WakePolicy::DirectAndUrgent,
+                        cooldown_secs: 0,
+                        ..Default::default()
+                    },
+                },
+                &sample_signal(false),
+                None,
+                false,
+            )
+            .await;
+        assert_eq!(codex_res.status, WakeStatus::Woken, "got {codex_res:?}");
+        assert_eq!(
+            *codex_log.lock().unwrap(),
+            vec!["initialize", "initialized", "thread/list", "turn/start"]
+        );
+        codex_srv.abort();
+    }
 }

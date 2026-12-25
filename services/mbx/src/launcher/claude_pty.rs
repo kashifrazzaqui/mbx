@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{IsTerminal, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -103,14 +103,16 @@ pub async fn run_pty_supervised(
         })?;
     }
 
+    let interactive_tty = forward_stdio && std::io::stdin().is_terminal();
+    let _raw_guard = if interactive_tty {
+        RawModeGuard::enter()
+    } else {
+        None
+    };
+
     let pty_system = native_pty_system();
     let pair = pty_system
-        .openpty(PtySize {
-            rows: 30,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
+        .openpty(query_terminal_size(interactive_tty))
         .map_err(|e| {
             let _ = fs::remove_file(sock_path);
             MbxError::Internal(format!("failed to open PTY: {e}"))
@@ -130,6 +132,7 @@ pub async fn run_pty_supervised(
         let _ = fs::remove_file(sock_path);
         MbxError::Internal(format!("failed to take PTY writer: {e}"))
     })?;
+    let master = Arc::new(Mutex::new(pair.master));
 
     let origin = Instant::now();
     let last_output_ms = Arc::new(AtomicU64::new(0));
@@ -192,8 +195,32 @@ pub async fn run_pty_supervised(
         });
     }
 
-    // 4. UDS wake listener injecting prompts ONLY after `pty_idle_ms` of quiet output.
+    // 4. UDS wake listener + optional SIGWINCH resize forwarder for interactive TTYs.
     let shutdown = CancellationToken::new();
+    #[cfg(unix)]
+    let resize_task = if interactive_tty {
+        let resize_sd = shutdown.clone();
+        let resize_master = master.clone();
+        Some(tokio::spawn(async move {
+            if let Ok(mut sigwinch) =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::window_change())
+            {
+                loop {
+                    tokio::select! {
+                        _ = resize_sd.cancelled() => break,
+                        Some(()) = sigwinch.recv() => {
+                            if let Ok(m) = resize_master.lock() {
+                                let _ = m.resize(query_terminal_size(true));
+                            }
+                        }
+                    }
+                }
+            }
+        }))
+    } else {
+        None
+    };
+
     let wake_sd = shutdown.clone();
     let wake_last = last_output_ms.clone();
     let wake_tx = write_tx.clone();
@@ -227,12 +254,17 @@ pub async fn run_pty_supervised(
         let _ = exit_tx.send(code);
     });
 
-    let exit_code = await_pty_exit(exit_rx, killer).await;
+    let exit_code = await_pty_exit(exit_rx, killer, _raw_guard.is_some()).await;
 
     running.store(false, Ordering::SeqCst);
     shutdown.cancel();
+    #[cfg(unix)]
+    if let Some(t) = resize_task {
+        t.abort();
+        let _ = t.await;
+    }
     drop(write_tx);
-    drop(pair.master);
+    drop(master);
 
     let _ = tokio::time::timeout(Duration::from_secs(1), wake_task).await;
     let _ = reader_thread.join();
@@ -242,9 +274,81 @@ pub async fn run_pty_supervised(
     Ok(exit_code)
 }
 
+fn query_terminal_size(interactive_tty: bool) -> PtySize {
+    #[cfg(unix)]
+    if interactive_tty {
+        let mut ws = libc::winsize {
+            ws_row: 0,
+            ws_col: 0,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        let rc = unsafe { libc::ioctl(libc::STDIN_FILENO, libc::TIOCGWINSZ, &mut ws) };
+        if rc == 0 && ws.ws_row > 0 && ws.ws_col > 0 {
+            return PtySize {
+                rows: ws.ws_row,
+                cols: ws.ws_col,
+                pixel_width: ws.ws_xpixel,
+                pixel_height: ws.ws_ypixel,
+            };
+        }
+    }
+    let _ = interactive_tty;
+    PtySize {
+        rows: 30,
+        cols: 120,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
+#[cfg(unix)]
+struct RawModeGuard {
+    original: libc::termios,
+}
+
+#[cfg(unix)]
+impl RawModeGuard {
+    fn enter() -> Option<Self> {
+        let mut orig = std::mem::MaybeUninit::<libc::termios>::uninit();
+        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, orig.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        let original = unsafe { orig.assume_init() };
+        let mut raw = original;
+        unsafe {
+            libc::cfmakeraw(&mut raw);
+            if libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) != 0 {
+                return None;
+            }
+        }
+        Some(Self { original })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for RawModeGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.original);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+struct RawModeGuard;
+
+#[cfg(not(unix))]
+impl RawModeGuard {
+    fn enter() -> Option<Self> {
+        None
+    }
+}
+
 async fn await_pty_exit(
     exit_rx: tokio::sync::oneshot::Receiver<u8>,
     mut killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+    raw_mode_active: bool,
 ) -> u8 {
     #[cfg(unix)]
     {
@@ -252,7 +356,13 @@ async fn await_pty_exit(
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
         tokio::select! {
             res = exit_rx => res.unwrap_or(1),
-            _ = tokio::signal::ctrl_c() => {
+            _ = async {
+                if raw_mode_active {
+                    std::future::pending::<()>().await;
+                } else {
+                    let _ = tokio::signal::ctrl_c().await;
+                }
+            } => {
                 let _ = killer.kill();
                 130
             }
@@ -270,6 +380,7 @@ async fn await_pty_exit(
     }
     #[cfg(not(unix))]
     {
+        let _ = raw_mode_active;
         tokio::select! {
             res = exit_rx => res.unwrap_or(1),
             _ = tokio::signal::ctrl_c() => {
