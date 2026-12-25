@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -28,7 +29,7 @@ use crate::doctor::run_doctor;
 use crate::hooks::{HookMode, evaluate_hook};
 use crate::launcher::{HarnessTarget, LaunchOptions, run_launcher};
 use crate::session::{SessionHint, remove_session_hint, resolve_agent_auth, save_session_hint};
-use crate::watch::run_watch;
+use crate::watch::{format_live_event_line, run_watch};
 
 #[derive(Debug)]
 pub enum CliError {
@@ -662,6 +663,20 @@ fn print_json<T: Serialize>(val: &T) -> Result<(), MbxError> {
     Ok(())
 }
 
+fn read_offline_audit(
+    home: &Path,
+    filter: &AuditFilter,
+) -> Result<Vec<mbx_audit::AuditEntry>, MbxError> {
+    let path = home.join("audit.jsonl");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let log =
+        mbx_audit::AuditLog::open_file(&path).map_err(|e| MbxError::StorageError(e.to_string()))?;
+    log.recent(filter)
+        .map_err(|e| MbxError::StorageError(e.to_string()))
+}
+
 fn require_auth(cli: &Cli, home: &Path, cwd: &Path) -> Result<AgentAuth, MbxError> {
     resolve_agent_auth(home, cli.agent.as_deref(), cli.token.as_deref(), cwd).ok_or_else(|| {
         MbxError::Unauthorized(
@@ -845,6 +860,11 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                     let _ = tokio::signal::ctrl_c().await;
                     sd_sig.cancel();
                 });
+                if std::io::stdin().is_terminal() {
+                    eprintln!(
+                        "mbx mcp serve: listening for MCP JSON-RPC on stdin/stdout (Ctrl+C to stop)"
+                    );
+                }
                 run_stdio(client, mcp_cfg, shutdown).await?;
                 Ok(())
             }
@@ -919,21 +939,24 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 print_json(&resp)?;
             } else {
                 println!(
-                    "registered {} (peers={}, new={}, cursor={})",
+                    "registered {} (discovered {} peer(s), cursor={})",
                     resp.agent_id,
-                    resp.newly_discovered_peers.len(),
                     resp.newly_discovered_peers.len(),
                     resp.peer_cursor
                 );
-                for p in &resp.newly_discovered_peers {
-                    println!(
-                        "  peer: {} [{}] dir={} model={} summary=\"{}\"",
-                        p.card.agent_id,
-                        p.card.runtime.harness,
-                        p.card.project_dir,
-                        p.card.runtime.current_model.as_deref().unwrap_or("-"),
-                        p.card.summary
-                    );
+                if resp.newly_discovered_peers.is_empty() {
+                    println!("  no other active peers online yet");
+                } else {
+                    for p in &resp.newly_discovered_peers {
+                        println!(
+                            "  peer: {} [{}] dir={} model={} summary=\"{}\"",
+                            p.card.agent_id,
+                            p.card.runtime.harness,
+                            p.card.project_dir,
+                            p.card.runtime.current_model.as_deref().unwrap_or("-"),
+                            p.card.summary
+                        );
+                    }
                 }
             }
             Ok(())
@@ -999,6 +1022,12 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 .await?;
             if json {
                 print_json(&resp)?;
+            } else if resp.peers.is_empty() {
+                if args.only_new {
+                    println!("No newly discovered peers (cursor={}).", resp.peer_cursor);
+                } else {
+                    println!("No active peers found (cursor={}).", resp.peer_cursor);
+                }
             } else {
                 println!(
                     "peers={} new={} cursor={}",
@@ -1086,9 +1115,18 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             let subs = client.list_subscriptions(&auth).await?;
             if json {
                 print_json(&subs)?;
+            } else if subs.is_empty() {
+                println!("No active subscriptions.");
             } else {
                 for s in &subs {
-                    println!("{} topics={:?}", s.subscription_id, s.filter.topics);
+                    println!(
+                        "{} publisher={} topics={:?} lifecycle={:?} wake_on_routine={}",
+                        s.subscription_id,
+                        s.filter.publisher_id.as_deref().unwrap_or("*"),
+                        s.filter.topics,
+                        s.filter.lifecycle_events,
+                        s.wake_on_routine
+                    );
                 }
             }
             Ok(())
@@ -1187,6 +1225,11 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 .await?;
             if json {
                 print_json(&page)?;
+            } else if page.items.is_empty() {
+                println!(
+                    "Inbox is empty (unread_msgs={} unread_updates={} unreported_peers={}).",
+                    page.mbx.unread_messages, page.mbx.unread_updates, page.mbx.unreported_peers
+                );
             } else {
                 println!(
                     "inbox items={} unread_msgs={} unread_updates={} unreported_peers={}",
@@ -1200,6 +1243,17 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                         "  [{:?}] {} from={} \"{}\" — {}",
                         item.kind, item.id, item.from, item.topic_or_subject, item.preview
                     );
+                    if let Some(ref body) = item.body_md {
+                        for line in body.lines() {
+                            println!("    | {line}");
+                        }
+                    }
+                    for blob in &item.blobs {
+                        println!(
+                            "    blob: {} ({} bytes, sha256={})",
+                            blob.name, blob.size_bytes, blob.sha256
+                        );
+                    }
                 }
             }
             Ok(())
@@ -1229,6 +1283,8 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 let threads = client.list_threads(*limit).await?;
                 if json {
                     print_json(&threads)?;
+                } else if threads.is_empty() {
+                    println!("No threads yet.");
                 } else {
                     for t in &threads {
                         println!(
@@ -1278,6 +1334,12 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             let home = resolve_home(&cfg);
             let auth = require_auth(&cli, &home, &cwd)?;
             let client = ensure_daemon_running(&cfg).await?;
+            if !json {
+                eprintln!(
+                    "Waiting up to {}s for matching events (Ctrl+C to stop)...",
+                    args.timeout
+                );
+            }
             let resp = client
                 .wait_for_events(
                     &auth,
@@ -1292,9 +1354,12 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             if json {
                 print_json(&resp)?;
             } else if resp.timed_out {
-                println!("timed out (no matching events)");
+                println!("timed out after {}s (no matching events)", args.timeout);
             } else {
-                println!("received {} event(s)", resp.events.len());
+                println!("received {} event(s):", resp.events.len());
+                for ev in &resp.events {
+                    println!("  {}", format_live_event_line(ev));
+                }
             }
             if resp.timed_out && args.fail_on_timeout {
                 return Err(CliError::WaitTimeout);
@@ -1514,10 +1579,19 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 action: parsed_action,
                 denied_only: args.denied_only,
             };
-            let admin = MbxAdminClient::connect_uds(&admin_sock, Duration::from_secs(5));
-            let entries = admin.recent_audit(&filter).await?;
+            let entries = if admin_sock.exists() {
+                let admin = MbxAdminClient::connect_uds(&admin_sock, Duration::from_secs(5));
+                match admin.recent_audit(&filter).await {
+                    Ok(e) => e,
+                    Err(_) => read_offline_audit(&home, &filter)?,
+                }
+            } else {
+                read_offline_audit(&home, &filter)?
+            };
             if json {
                 print_json(&entries)?;
+            } else if entries.is_empty() {
+                println!("No matching audit entries.");
             } else {
                 for e in &entries {
                     println!(
@@ -1532,8 +1606,14 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
         Commands::Admin { action } => {
             let cfg = load_cli_config(cli.home.clone(), None, None, None, None)?;
             let home = resolve_home(&cfg);
-            let admin =
-                MbxAdminClient::connect_uds(admin_socket_path(&home), Duration::from_secs(5));
+            let admin_sock = admin_socket_path(&home);
+            if !admin_sock.exists() {
+                return Err(MbxError::NotFound(
+                    "mbx daemon is not running (start with `mbx daemon start`)".into(),
+                )
+                .into());
+            }
+            let admin = MbxAdminClient::connect_uds(admin_sock, Duration::from_secs(5));
             match action {
                 AdminAction::Status => {
                     let st = admin.admin_status().await?;

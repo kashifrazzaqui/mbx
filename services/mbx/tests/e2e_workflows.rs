@@ -1450,3 +1450,144 @@ async fn w8_w9_security_mcp_http_audit_tamper_debug_window_and_watch() {
 
     hub.shutdown_gracefully(Duration::from_secs(2)).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_text_ux_never_leaves_empty_states_silent_and_renders_inbox_bodies_and_wait_status() {
+    let home_dir = TempDir::new().unwrap();
+    let work_dir = TempDir::new().unwrap();
+
+    // 1. Offline admin gives friendly message; offline audit returns explicit empty notice.
+    let offline_admin = run_mbx(home_dir.path(), None, &[], &["admin", "status"]).await;
+    assert!(!offline_admin.status.success());
+    assert!(
+        String::from_utf8_lossy(&offline_admin.stderr).contains("mbx daemon is not running"),
+        "got stderr: {}",
+        String::from_utf8_lossy(&offline_admin.stderr)
+    );
+
+    let offline_audit = run_mbx(home_dir.path(), None, &[], &["audit"]).await;
+    assert!(offline_audit.status.success());
+    assert!(String::from_utf8_lossy(&offline_audit.stdout).contains("No matching audit entries."));
+
+    // 2. Start hub and verify empty states for discover, threads, inbox, subscriptions (after unsubscribing default).
+    let mut cfg = MbxConfig::with_home(home_dir.path().to_path_buf());
+    cfg.http_port = 0;
+    cfg.scrub_mode = ScrubMode::Off;
+    let hub = start_daemon_hub(cfg, false).await.unwrap();
+
+    let empty_disc = run_mbx(home_dir.path(), None, &[], &["discover"]).await;
+    assert!(empty_disc.status.success());
+    assert!(String::from_utf8_lossy(&empty_disc.stdout).contains("No active peers found"));
+
+    let empty_threads = run_mbx(home_dir.path(), None, &[], &["threads"]).await;
+    assert!(empty_threads.status.success());
+    assert!(String::from_utf8_lossy(&empty_threads.stdout).contains("No threads yet."));
+
+    let reg = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            Some(work_dir.path()),
+            &[],
+            &["--json", "register", "--agent-id", "ux-peer"],
+        )
+        .await,
+    );
+    let tok = reg["agent_token"].as_str().unwrap().to_owned();
+    let default_sub = reg["default_subscription_id"].as_str().unwrap().to_owned();
+
+    let empty_inbox = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &["--agent", "ux-peer", "--token", &tok, "inbox"],
+    )
+    .await;
+    assert!(empty_inbox.status.success());
+    assert!(String::from_utf8_lossy(&empty_inbox.stdout).contains("Inbox is empty"));
+
+    let _ = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &[
+            "--agent",
+            "ux-peer",
+            "--token",
+            &tok,
+            "unsubscribe",
+            &default_sub,
+        ],
+    )
+    .await;
+    let empty_subs = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &["--agent", "ux-peer", "--token", &tok, "subscriptions"],
+    )
+    .await;
+    assert!(empty_subs.status.success());
+    assert!(String::from_utf8_lossy(&empty_subs.stdout).contains("No active subscriptions."));
+
+    // 3. Send message with attachment -> `mbx inbox --bodies` prints BOTH full body AND blob SHA!
+    let attach = work_dir.path().join("notes.txt");
+    fs::write(&attach, b"hello attachment").unwrap();
+    let _ = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            None,
+            &[],
+            &[
+                "--json",
+                "--agent",
+                "ux-peer",
+                "--token",
+                &tok,
+                "send",
+                "--to",
+                "ux-peer",
+                "--subject",
+                "Body check",
+                "--body",
+                "FULL_BODY_LINE_1\nFULL_BODY_LINE_2",
+                "--attach",
+                &attach.to_string_lossy(),
+            ],
+        )
+        .await,
+    );
+    let inbox_bodies = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &["--agent", "ux-peer", "--token", &tok, "inbox", "--bodies"],
+    )
+    .await;
+    assert!(inbox_bodies.status.success());
+    let body_out = String::from_utf8_lossy(&inbox_bodies.stdout);
+    assert!(body_out.contains("FULL_BODY_LINE_1"), "got: {body_out}");
+    assert!(body_out.contains("FULL_BODY_LINE_2"), "got: {body_out}");
+    assert!(body_out.contains("blob: notes.txt"), "got: {body_out}");
+
+    // 4. `mbx wait --timeout 1` emits waiting status on stderr and explicit timeout on stdout.
+    let wait_out = run_mbx(
+        home_dir.path(),
+        None,
+        &[],
+        &[
+            "--agent",
+            "ux-peer",
+            "--token",
+            &tok,
+            "wait",
+            "--timeout",
+            "1",
+        ],
+    )
+    .await;
+    assert!(wait_out.status.success());
+    assert!(String::from_utf8_lossy(&wait_out.stderr).contains("Waiting up to 1s"));
+    assert!(String::from_utf8_lossy(&wait_out.stdout).contains("timed out after 1s"));
+
+    hub.shutdown_gracefully(Duration::from_secs(2)).await;
+}

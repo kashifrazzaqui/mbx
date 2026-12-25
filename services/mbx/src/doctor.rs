@@ -273,10 +273,12 @@ Header: Authorization: Bearer $(cat {token})
 }}
 
 === 4. Optional Shell Aliases for Instant Idle Peer Wakeup (~/.zshrc) ===
-alias claude="mbx run claude --"
-alias codex="mbx run codex --"
-alias opencode="mbx run opencode --"
-alias agy="mbx run agy --"
+# Avoid aliasing bare `claude`/`codex`/`opencode`/`agy` directly so subcommands
+# like `claude mcp list` or `codex mcp list` continue working normally.
+alias mclaude="mbx run claude --"
+alias mcodex="mbx run codex --"
+alias mopencode="mbx run opencode --"
+alias magy="mbx run agy --"
 "#,
         token = token_path.display()
     )

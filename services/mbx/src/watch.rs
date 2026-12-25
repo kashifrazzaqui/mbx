@@ -107,11 +107,20 @@ pub async fn run_watch_to_writer<W: Write>(
             format!(", filters: {}", filter_parts.join(" "))
         };
 
-        let peers = client
-            .discover_peers(None, DiscoverRequest::default())
+        let mut peers = client
+            .discover_peers(
+                None,
+                DiscoverRequest {
+                    project_glob: project.filter(|s| !s.is_empty()).map(ToOwned::to_owned),
+                    ..Default::default()
+                },
+            )
             .await
             .map(|r| r.peers)
             .unwrap_or_default();
+        if let Some(a) = agent.filter(|s| !s.is_empty()) {
+            peers.retain(|p| p.card.agent_id == a);
+        }
 
         if peers.is_empty() {
             writeln!(

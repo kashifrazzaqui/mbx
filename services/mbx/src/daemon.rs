@@ -72,6 +72,17 @@ pub async fn run_daemon(config: MbxConfig, under_startup_lock: bool) -> Result<(
     let hub = start_daemon_hub(config, under_startup_lock).await?;
     let shutdown = hub.shutdown_token();
 
+    let tcp_display = hub
+        .tcp_addr()
+        .map(|a| format!("http://{a}"))
+        .unwrap_or_else(|| "disabled".to_owned());
+    eprintln!(
+        "mbx daemon listening (node={} uds={} tcp={}) — Ctrl+C to stop",
+        hub.broker().node_id(),
+        hub.agent_socket_path().display(),
+        tcp_display
+    );
+
     tracing::info!(
         node_id = %hub.broker().node_id(),
         agent_sock = %hub.agent_socket_path().display(),
@@ -83,6 +94,7 @@ pub async fn run_daemon(config: MbxConfig, under_startup_lock: bool) -> Result<(
     wait_for_shutdown_signal(shutdown).await;
     tracing::info!("mbx daemon shutting down gracefully");
     hub.shutdown_gracefully(Duration::from_secs(2)).await;
+    eprintln!("mbx daemon stopped cleanly");
     Ok(())
 }
 
