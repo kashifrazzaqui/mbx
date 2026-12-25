@@ -1,0 +1,1041 @@
+{
+  "version": 1,
+  "project": "mbx",
+  "settings": {
+    "refresh_seconds": 5
+  },
+  "packages": {
+    "mbx-clock": {
+      "batch": 1
+    },
+    "mbx-crypto": {
+      "batch": 1
+    },
+    "mbx-types": {
+      "batch": 1
+    },
+    "mbx-audit": {
+      "batch": 1
+    },
+    "mbx-blobs": {
+      "batch": 1
+    },
+    "mbx-ports": {
+      "batch": 2
+    },
+    "mbx-project-detect": {
+      "batch": 2
+    },
+    "mbx-store-sqlite": {
+      "batch": 3
+    },
+    "mbx-scrub-asec": {
+      "batch": 3
+    },
+    "mbx-wake": {
+      "batch": 3
+    },
+    "mbx-mcp": {
+      "batch": 3
+    },
+    "mbx-broker": {
+      "batch": 4
+    },
+    "mbx-http": {
+      "batch": 5
+    },
+    "mbx": {
+      "batch": 6
+    }
+  },
+  "tasks": {
+    "mbx-clock.clock-trait": {
+      "package": "mbx-clock",
+      "title": "Define Clock trait with UTC and monotonic ms",
+      "spec": "libs/mbx-clock/spec.md#clock-trait",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-clock.system-clock": {
+      "package": "mbx-clock",
+      "title": "Implement SystemClock with monotonic elapsed ms",
+      "spec": "libs/mbx-clock/spec.md#system-clock",
+      "needs": [
+        "mbx-clock.clock-trait"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-clock.fake-clock": {
+      "package": "mbx-clock",
+      "title": "Implement shared deterministic FakeClock",
+      "spec": "libs/mbx-clock/spec.md#fake-clock",
+      "needs": [
+        "mbx-clock.clock-trait"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-crypto.node-keypair": {
+      "package": "mbx-crypto",
+      "title": "Implement Ed25519 NodeKeypair, 0600 atomic persistence, and signing",
+      "spec": "libs/mbx-crypto/spec.md#node-keypair",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-crypto.signature-verify": {
+      "package": "mbx-crypto",
+      "title": "Implement detached Ed25519 signature verification and node ID derivation",
+      "spec": "libs/mbx-crypto/spec.md#signature-verify",
+      "needs": [
+        "mbx-crypto.node-keypair"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-crypto.hashing-and-tokens": {
+      "package": "mbx-crypto",
+      "title": "Implement SHA-256 hashing, 0600 token persistence, and constant-time equality",
+      "spec": "libs/mbx-crypto/spec.md#hashing-and-tokens",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.errors-and-validation": {
+      "package": "mbx-types",
+      "title": "Define MbxError, MbxConfig validation, ID/topic rules, and UTF-8 preview truncation",
+      "spec": "libs/mbx-types/spec.md#errors-and-validation",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.agent-card": {
+      "package": "mbx-types",
+      "title": "Define AgentCard, AgentAuth, Runtime/Domain capabilities, WakeDescriptor, and signing bytes",
+      "spec": "libs/mbx-types/spec.md#agent-card",
+      "needs": [
+        "mbx-types.errors-and-validation"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.swarm-keys": {
+      "package": "mbx-types",
+      "title": "Implement canonical Swarm Key derivation and affinity scoring",
+      "spec": "libs/mbx-types/spec.md#swarm-keys",
+      "needs": [
+        "mbx-types.agent-card"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.subscription-matcher": {
+      "package": "mbx-types",
+      "title": "Implement SubscriptionFilter and compiled globset matcher",
+      "spec": "libs/mbx-types/spec.md#subscription-matcher",
+      "needs": [
+        "mbx-types.agent-card"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.messages-and-feeds": {
+      "package": "mbx-types",
+      "title": "Define DirectMessage, FeedEvent hashing/signing, BlobRef, Scrub/Wake types, and LiveEvent",
+      "spec": "libs/mbx-types/spec.md#messages-and-feeds",
+      "needs": [
+        "mbx-types.agent-card"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-types.rpc-dtos": {
+      "package": "mbx-types",
+      "title": "Define all RPC request/response, InboxPage, ThreadView/Summary, Health, and Debug DTOs",
+      "spec": "libs/mbx-types/spec.md#rpc-dtos",
+      "needs": [
+        "mbx-types.messages-and-feeds",
+        "mbx-types.subscription-matcher"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-audit.audit-log": {
+      "package": "mbx-audit",
+      "title": "Implement append-only SHA-256 hash-chained AuditLog, ring mode, query filter, and verify_file",
+      "spec": "libs/mbx-audit/spec.md#audit-log",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-blobs.blob-store-trait": {
+      "package": "mbx-blobs",
+      "title": "Define BlobStore trait, BlobMeta, BlobStats, BlobError, and digest validation",
+      "spec": "libs/mbx-blobs/spec.md#blob-store-trait",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-blobs.fs-and-memory-stores": {
+      "package": "mbx-blobs",
+      "title": "Implement atomic 0600 FsBlobStore, MemoryBlobStore, size cap, integrity check, and GC",
+      "spec": "libs/mbx-blobs/spec.md#fs-and-memory-stores",
+      "needs": [
+        "mbx-blobs.blob-store-trait"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.payload-signer": {
+      "package": "mbx-ports",
+      "title": "Define PayloadSigner synchronous signing callback trait",
+      "spec": "libs/mbx-ports/spec.md#payload-signer",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.mbx-store": {
+      "package": "mbx-ports",
+      "title": "Define MbxStore async trait and transactional transfer records",
+      "spec": "libs/mbx-ports/spec.md#mbx-store",
+      "needs": [
+        "mbx-ports.payload-signer",
+        "mbx-types.rpc-dtos"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.message-scrubber": {
+      "package": "mbx-ports",
+      "title": "Define MessageScrubber trait and NoopScrubber",
+      "spec": "libs/mbx-ports/spec.md#message-scrubber",
+      "needs": [
+        "mbx-types.messages-and-feeds"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.wake-transport": {
+      "package": "mbx-ports",
+      "title": "Define WakeTransport trait with default unsupported steer",
+      "spec": "libs/mbx-ports/spec.md#wake-transport",
+      "needs": [
+        "mbx-types.messages-and-feeds"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.peer-sync-port": {
+      "package": "mbx-ports",
+      "title": "Define Phase 2 PeerSyncPort trait and NoopPeerSync",
+      "spec": "libs/mbx-ports/spec.md#peer-sync-port",
+      "needs": [
+        "mbx-types.messages-and-feeds"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-ports.mbx-backend": {
+      "package": "mbx-ports",
+      "title": "Define MbxBackend and compile-time segregated MbxAdminBackend traits",
+      "spec": "libs/mbx-ports/spec.md#mbx-backend",
+      "needs": [
+        "mbx-types.rpc-dtos",
+        "mbx-audit.audit-log",
+        "mbx-blobs.blob-store-trait"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-project-detect.project-inspection": {
+      "package": "mbx-project-detect",
+      "title": "Implement Git/worktree/detached-HEAD inspection, stack markers, .mbx.toml, and UTF-8 agent IDs",
+      "spec": "libs/mbx-project-detect/spec.md#project-inspection",
+      "needs": [
+        "mbx-types.agent-card",
+        "mbx-types.errors-and-validation"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-project-detect.process-probe": {
+      "package": "mbx-project-detect",
+      "title": "Implement ProcessProbe trait, UnixProcessProbe (kill 0), and FakeProcessProbe",
+      "spec": "libs/mbx-project-detect/spec.md#process-probe",
+      "needs": [],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-store-sqlite.lifecycle-and-schema": {
+      "package": "mbx-store-sqlite",
+      "title": "Implement SqliteMbxStore open_file (0600/WAL/FK), in_memory, and 9-table migrations",
+      "spec": "libs/mbx-store-sqlite/spec.md#sqlite-schema-and-migrations",
+      "needs": [
+        "mbx-ports.mbx-store",
+        "mbx-clock.clock-trait",
+        "mbx-crypto.hashing-and-tokens"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-store-sqlite.agents-and-subs": {
+      "package": "mbx-store-sqlite",
+      "title": "Implement transactional agent register/update/offline/reap, peer_changes, and subscriptions",
+      "spec": "libs/mbx-store-sqlite/spec.md#sqlite-store-ops",
+      "needs": [
+        "mbx-store-sqlite.lifecycle-and-schema"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-store-sqlite.causal-feeds": {
+      "package": "mbx-store-sqlite",
+      "title": "Implement BEGIN IMMEDIATE monotonic hash-linked feed append, deliveries, and replay",
+      "spec": "libs/mbx-store-sqlite/spec.md#sqlite-store-ops",
+      "needs": [
+        "mbx-store-sqlite.agents-and-subs"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-store-sqlite.messages-ack-purge": {
+      "package": "mbx-store-sqlite",
+      "title": "Implement message/thread commits, inbox queries, monotonic ack cursors, and retention purge",
+      "spec": "libs/mbx-store-sqlite/spec.md#sqlite-store-ops",
+      "needs": [
+        "mbx-store-sqlite.causal-feeds"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-scrub-asec.asec-scrubber": {
+      "package": "mbx-scrub-asec",
+      "title": "Implement blind UDS POST /v1/scrub client, 200ms timeout, health probe, and graceful fallback",
+      "spec": "libs/mbx-scrub-asec/spec.md#asec-scrubber",
+      "needs": [
+        "mbx-ports.message-scrubber"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-wake.endpoint-validation": {
+      "package": "mbx-wake",
+      "title": "Implement local-only UDS/loopback endpoint parser and SSRF guard",
+      "spec": "libs/mbx-wake/spec.md#endpoint-validation",
+      "needs": [
+        "mbx-types.errors-and-validation"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-wake.coordinator": {
+      "package": "mbx-wake",
+      "title": "Implement WakeCoordinator policy matrix, cooldown, urgent steer vs queue, and bounded timeout",
+      "spec": "libs/mbx-wake/spec.md#wake-coordinator",
+      "needs": [
+        "mbx-ports.wake-transport",
+        "mbx-clock.fake-clock",
+        "mbx-wake.endpoint-validation"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-wake.adapters-native": {
+      "package": "mbx-wake",
+      "title": "Implement InProcessCallbackWake, CodexAppServerWake, OpenCodeHttpWake, and AcpPromptWake",
+      "spec": "libs/mbx-wake/spec.md#wake-adapters",
+      "needs": [
+        "mbx-wake.coordinator"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-wake.adapters-uds-webhook": {
+      "package": "mbx-wake",
+      "title": "Implement newline-JSON UDS ClaudeChannelWake & PtyWake plus local WebhookWake",
+      "spec": "libs/mbx-wake/spec.md#wake-adapters",
+      "needs": [
+        "mbx-wake.coordinator"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-mcp.protocol-2026": {
+      "package": "mbx-mcp",
+      "title": "Implement rmcp v3.17 ServerHandler, server/discover, and stateless _meta/header/stdio auth",
+      "spec": "libs/mbx-mcp/spec.md#mcp-protocol-2026",
+      "needs": [
+        "mbx-ports.mbx-backend",
+        "mbx-project-detect.project-inspection"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-mcp.tools": {
+      "package": "mbx-mcp",
+      "title": "Implement 11 deterministic MCP tools with JSON Schema 2020-12 and _mbx piggyback",
+      "spec": "libs/mbx-mcp/spec.md#mcp-tools",
+      "needs": [
+        "mbx-mcp.protocol-2026"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-mcp.resources-and-subs": {
+      "package": "mbx-mcp",
+      "title": "Implement 6 MCP resources (incl. Skills over MCP) and subscriptions/listen wiring",
+      "spec": "libs/mbx-mcp/spec.md#mcp-resources-and-subscriptions",
+      "needs": [
+        "mbx-mcp.protocol-2026"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-mcp.transports": {
+      "package": "mbx-mcp",
+      "title": "Implement stdio shim (auto-register, EOF unregister, --claude-channel UDS) and StreamableHttpService",
+      "spec": "libs/mbx-mcp/spec.md#mcp-transports",
+      "needs": [
+        "mbx-mcp.tools",
+        "mbx-mcp.resources-and-subs"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.auth-and-presence": {
+      "package": "mbx-broker",
+      "title": "Implement MbxBroker setup, constant-time auth, advertise_agent, discover_peers, and unregister",
+      "spec": "libs/mbx-broker/spec.md#auth-and-presence",
+      "needs": [
+        "mbx-ports.mbx-store",
+        "mbx-ports.mbx-backend",
+        "mbx-ports.peer-sync-port",
+        "mbx-crypto.node-keypair",
+        "mbx-crypto.signature-verify",
+        "mbx-crypto.hashing-and-tokens",
+        "mbx-audit.audit-log",
+        "mbx-blobs.fs-and-memory-stores",
+        "mbx-project-detect.project-inspection",
+        "mbx-project-detect.process-probe",
+        "mbx-wake.coordinator"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.register-and-discover": {
+      "package": "mbx-broker",
+      "title": "Implement transactional register_and_discover intent op with .mbx.toml merge and rollback",
+      "spec": "libs/mbx-broker/spec.md#register-and-discover",
+      "needs": [
+        "mbx-broker.auth-and-presence"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.reap-dead-peers": {
+      "package": "mbx-broker",
+      "title": "Implement idempotent reap_dead_peers (PID + TTL) and background spawn_maintenance",
+      "spec": "libs/mbx-broker/spec.md#reap-dead-peers",
+      "needs": [
+        "mbx-broker.register-and-discover"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.subscriptions-and-publish": {
+      "package": "mbx-broker",
+      "title": "Implement subscribe/unsubscribe and durable-first publish_and_notify with rate limits & coalescing",
+      "spec": "libs/mbx-broker/spec.md#publish-and-notify",
+      "needs": [
+        "mbx-broker.register-and-discover",
+        "mbx-types.subscription-matcher"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.send-and-wake": {
+      "package": "mbx-broker",
+      "title": "Implement durable-first send_and_wake with anti-spoofing, loop guard, scrubbing, and wake/steer",
+      "spec": "libs/mbx-broker/spec.md#send-and-wake",
+      "needs": [
+        "mbx-broker.subscriptions-and-publish"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.wait-and-blobs": {
+      "package": "mbx-broker",
+      "title": "Implement wait_for_events (Lagged store resync), put_blob/get_blob, live events, and health",
+      "spec": "libs/mbx-broker/spec.md#wait-and-blobs",
+      "needs": [
+        "mbx-broker.send-and-wake"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-broker.admin-ops": {
+      "package": "mbx-broker",
+      "title": "Implement MbxAdminBackend (status, evict, pause/resume, purge+blob GC, audit, debug snapshot)",
+      "spec": "libs/mbx-broker/spec.md#admin-ops",
+      "needs": [
+        "mbx-broker.wait-and-blobs"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.config-loader": {
+      "package": "mbx-http",
+      "title": "Implement layered config resolution (CLI > MBX_* > config.toml > defaults)",
+      "spec": "libs/mbx-http/spec.md#config-loader",
+      "needs": [
+        "mbx-types.errors-and-validation"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.security-middleware": {
+      "package": "mbx-http",
+      "title": "Implement Origin rejection, Host allow-list, constant-time Bearer guard, and MbxError HTTP mapping",
+      "spec": "libs/mbx-http/spec.md#security-middleware",
+      "needs": [
+        "mbx-crypto.hashing-and-tokens",
+        "mbx-http.config-loader"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.agent-router": {
+      "package": "mbx-http",
+      "title": "Implement /healthz, /v1/* agent router, /v1/events SSE, and serve_uds / serve_tcp h2c+1.1",
+      "spec": "libs/mbx-http/spec.md#agent-router",
+      "needs": [
+        "mbx-http.security-middleware",
+        "mbx-broker.wait-and-blobs"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.admin-router": {
+      "package": "mbx-http",
+      "title": "Implement UDS-only /admin/v1/* router (incl. debug, debug/toggle, and shutdown)",
+      "spec": "libs/mbx-http/spec.md#admin-router",
+      "needs": [
+        "mbx-http.agent-router",
+        "mbx-broker.admin-ops"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.mbx-client": {
+      "package": "mbx-http",
+      "title": "Implement typed UDS/HTTP MbxClient (MbxBackend + SSE) and UDS-only MbxAdminClient",
+      "spec": "libs/mbx-http/spec.md#mbx-client",
+      "needs": [
+        "mbx-http.admin-router"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx-http.embedded-hub": {
+      "package": "mbx-http",
+      "title": "Implement two-lock start_or_attach_hub with extra_tcp_routes hook, rollback, and graceful shutdown",
+      "spec": "libs/mbx-http/spec.md#embedded-hub",
+      "needs": [
+        "mbx-http.mbx-client",
+        "mbx-store-sqlite.messages-ack-purge",
+        "mbx-scrub-asec.asec-scrubber",
+        "mbx-wake.adapters-native",
+        "mbx-wake.adapters-uds-webhook"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.daemon-lifecycle": {
+      "package": "mbx",
+      "title": "Implement daemon run (/mcp mount), flock auto-start (setsid), stop/status, and launchd/systemd",
+      "spec": "services/mbx/spec.md#daemon-lifecycle",
+      "needs": [
+        "mbx-http.embedded-hub",
+        "mbx-mcp.transports"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.cli-surface": {
+      "package": "mbx",
+      "title": "Implement mbx/agent-mbx CLI commands, --json output, exit codes 0..5, and 0600 session hints",
+      "spec": "services/mbx/spec.md#cli-surface",
+      "needs": [
+        "mbx.daemon-lifecycle"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.harness-launchers": {
+      "package": "mbx",
+      "title": "Implement mbx run codex/opencode/claude(portable-pty idle wake)/agy launchers with clean teardown",
+      "spec": "services/mbx/spec.md#harness-launchers",
+      "needs": [
+        "mbx.cli-surface"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.hooks-doctor-skill": {
+      "package": "mbx",
+      "title": "Implement <20ms mbx check --hook, mbx doctor (--setup-harnesses), skills/mbx/SKILL.md, and install.sh",
+      "spec": "services/mbx/spec.md#hooks-and-doctor",
+      "needs": [
+        "mbx.cli-surface"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.live-debug-window": {
+      "package": "mbx",
+      "title": "Wire and verify live debug window (mbx.debug.enabled toggle, admin debug, and mbx watch SSE)",
+      "spec": "services/mbx/spec.md#live-debug-window",
+      "needs": [
+        "mbx.cli-surface"
+      ],
+      "status": "todo",
+      "note": ""
+    },
+    "mbx.agent-harness-e2e": {
+      "package": "mbx",
+      "title": "Build headless E2E verification harness covering W1-W8 (auto-start, MCP, wake/steer, asec, PTY, security)",
+      "spec": "services/mbx/spec.md#agent-harness",
+      "needs": [
+        "mbx.harness-launchers",
+        "mbx.hooks-doctor-skill",
+        "mbx.live-debug-window"
+      ],
+      "status": "todo",
+      "note": ""
+    }
+  },
+  "log": [
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "init",
+      "task": null,
+      "detail": "mbx"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-clock in batch 1"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-crypto in batch 1"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-types in batch 1"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-audit in batch 1"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-blobs in batch 1"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-ports in batch 2"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-project-detect in batch 2"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-store-sqlite in batch 3"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-scrub-asec in batch 3"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-wake in batch 3"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-mcp in batch 3"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-broker in batch 4"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx-http in batch 5"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "package",
+      "task": null,
+      "detail": "mbx in batch 6"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "add",
+      "task": "mbx-clock.clock-trait",
+      "detail": "mbx-clock: Define Clock trait with UTC and monotonic ms"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "add",
+      "task": "mbx-clock.system-clock",
+      "detail": "mbx-clock: Implement SystemClock with monotonic elapsed ms"
+    },
+    {
+      "at": "2026-12-25T00:49:32+00:00",
+      "event": "add",
+      "task": "mbx-clock.fake-clock",
+      "detail": "mbx-clock: Implement shared deterministic FakeClock"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-crypto.node-keypair",
+      "detail": "mbx-crypto: Implement Ed25519 NodeKeypair, 0600 atomic persistence, and signing"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-crypto.signature-verify",
+      "detail": "mbx-crypto: Implement detached Ed25519 signature verification and node ID derivation"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-crypto.hashing-and-tokens",
+      "detail": "mbx-crypto: Implement SHA-256 hashing, 0600 token persistence, and constant-time equality"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.errors-and-validation",
+      "detail": "mbx-types: Define MbxError, MbxConfig validation, ID/topic rules, and UTF-8 preview truncation"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.agent-card",
+      "detail": "mbx-types: Define AgentCard, AgentAuth, Runtime/Domain capabilities, WakeDescriptor, and signing bytes"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.swarm-keys",
+      "detail": "mbx-types: Implement canonical Swarm Key derivation and affinity scoring"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.subscription-matcher",
+      "detail": "mbx-types: Implement SubscriptionFilter and compiled globset matcher"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.messages-and-feeds",
+      "detail": "mbx-types: Define DirectMessage, FeedEvent hashing/signing, BlobRef, Scrub/Wake types, and LiveEvent"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-types.rpc-dtos",
+      "detail": "mbx-types: Define all RPC request/response, InboxPage, ThreadView/Summary, Health, and Debug DTOs"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-audit.audit-log",
+      "detail": "mbx-audit: Implement append-only SHA-256 hash-chained AuditLog, ring mode, query filter, and verify_file"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-blobs.blob-store-trait",
+      "detail": "mbx-blobs: Define BlobStore trait, BlobMeta, BlobStats, BlobError, and digest validation"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-blobs.fs-and-memory-stores",
+      "detail": "mbx-blobs: Implement atomic 0600 FsBlobStore, MemoryBlobStore, size cap, integrity check, and GC"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.payload-signer",
+      "detail": "mbx-ports: Define PayloadSigner synchronous signing callback trait"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.mbx-store",
+      "detail": "mbx-ports: Define MbxStore async trait and transactional transfer records"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.message-scrubber",
+      "detail": "mbx-ports: Define MessageScrubber trait and NoopScrubber"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.wake-transport",
+      "detail": "mbx-ports: Define WakeTransport trait with default unsupported steer"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.peer-sync-port",
+      "detail": "mbx-ports: Define Phase 2 PeerSyncPort trait and NoopPeerSync"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-ports.mbx-backend",
+      "detail": "mbx-ports: Define MbxBackend and compile-time segregated MbxAdminBackend traits"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-project-detect.project-inspection",
+      "detail": "mbx-project-detect: Implement Git/worktree/detached-HEAD inspection, stack markers, .mbx.toml, and UTF-8 agent IDs"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-project-detect.process-probe",
+      "detail": "mbx-project-detect: Implement ProcessProbe trait, UnixProcessProbe (kill 0), and FakeProcessProbe"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-store-sqlite.lifecycle-and-schema",
+      "detail": "mbx-store-sqlite: Implement SqliteMbxStore open_file (0600/WAL/FK), in_memory, and 9-table migrations"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-store-sqlite.agents-and-subs",
+      "detail": "mbx-store-sqlite: Implement transactional agent register/update/offline/reap, peer_changes, and subscriptions"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-store-sqlite.causal-feeds",
+      "detail": "mbx-store-sqlite: Implement BEGIN IMMEDIATE monotonic hash-linked feed append, deliveries, and replay"
+    },
+    {
+      "at": "2026-12-25T00:49:33+00:00",
+      "event": "add",
+      "task": "mbx-store-sqlite.messages-ack-purge",
+      "detail": "mbx-store-sqlite: Implement message/thread commits, inbox queries, monotonic ack cursors, and retention purge"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-scrub-asec.asec-scrubber",
+      "detail": "mbx-scrub-asec: Implement blind UDS POST /v1/scrub client, 200ms timeout, health probe, and graceful fallback"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-wake.endpoint-validation",
+      "detail": "mbx-wake: Implement local-only UDS/loopback endpoint parser and SSRF guard"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-wake.coordinator",
+      "detail": "mbx-wake: Implement WakeCoordinator policy matrix, cooldown, urgent steer vs queue, and bounded timeout"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-wake.adapters-native",
+      "detail": "mbx-wake: Implement InProcessCallbackWake, CodexAppServerWake, OpenCodeHttpWake, and AcpPromptWake"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-wake.adapters-uds-webhook",
+      "detail": "mbx-wake: Implement newline-JSON UDS ClaudeChannelWake & PtyWake plus local WebhookWake"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-mcp.protocol-2026",
+      "detail": "mbx-mcp: Implement rmcp v3.17 ServerHandler, server/discover, and stateless _meta/header/stdio auth"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-mcp.tools",
+      "detail": "mbx-mcp: Implement 11 deterministic MCP tools with JSON Schema 2020-12 and _mbx piggyback"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-mcp.resources-and-subs",
+      "detail": "mbx-mcp: Implement 6 MCP resources (incl. Skills over MCP) and subscriptions/listen wiring"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-mcp.transports",
+      "detail": "mbx-mcp: Implement stdio shim (auto-register, EOF unregister, --claude-channel UDS) and StreamableHttpService"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.auth-and-presence",
+      "detail": "mbx-broker: Implement MbxBroker setup, constant-time auth, advertise_agent, discover_peers, and unregister"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.register-and-discover",
+      "detail": "mbx-broker: Implement transactional register_and_discover intent op with .mbx.toml merge and rollback"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.reap-dead-peers",
+      "detail": "mbx-broker: Implement idempotent reap_dead_peers (PID + TTL) and background spawn_maintenance"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.subscriptions-and-publish",
+      "detail": "mbx-broker: Implement subscribe/unsubscribe and durable-first publish_and_notify with rate limits & coalescing"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.send-and-wake",
+      "detail": "mbx-broker: Implement durable-first send_and_wake with anti-spoofing, loop guard, scrubbing, and wake/steer"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.wait-and-blobs",
+      "detail": "mbx-broker: Implement wait_for_events (Lagged store resync), put_blob/get_blob, live events, and health"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-broker.admin-ops",
+      "detail": "mbx-broker: Implement MbxAdminBackend (status, evict, pause/resume, purge+blob GC, audit, debug snapshot)"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.config-loader",
+      "detail": "mbx-http: Implement layered config resolution (CLI > MBX_* > config.toml > defaults)"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.security-middleware",
+      "detail": "mbx-http: Implement Origin rejection, Host allow-list, constant-time Bearer guard, and MbxError HTTP mapping"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.agent-router",
+      "detail": "mbx-http: Implement /healthz, /v1/* agent router, /v1/events SSE, and serve_uds / serve_tcp h2c+1.1"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.admin-router",
+      "detail": "mbx-http: Implement UDS-only /admin/v1/* router (incl. debug, debug/toggle, and shutdown)"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.mbx-client",
+      "detail": "mbx-http: Implement typed UDS/HTTP MbxClient (MbxBackend + SSE) and UDS-only MbxAdminClient"
+    },
+    {
+      "at": "2026-12-25T00:49:34+00:00",
+      "event": "add",
+      "task": "mbx-http.embedded-hub",
+      "detail": "mbx-http: Implement two-lock start_or_attach_hub with extra_tcp_routes hook, rollback, and graceful shutdown"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.daemon-lifecycle",
+      "detail": "mbx: Implement daemon run (/mcp mount), flock auto-start (setsid), stop/status, and launchd/systemd"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.cli-surface",
+      "detail": "mbx: Implement mbx/agent-mbx CLI commands, --json output, exit codes 0..5, and 0600 session hints"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.harness-launchers",
+      "detail": "mbx: Implement mbx run codex/opencode/claude(portable-pty idle wake)/agy launchers with clean teardown"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.hooks-doctor-skill",
+      "detail": "mbx: Implement <20ms mbx check --hook, mbx doctor (--setup-harnesses), skills/mbx/SKILL.md, and install.sh"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.live-debug-window",
+      "detail": "mbx: Wire and verify live debug window (mbx.debug.enabled toggle, admin debug, and mbx watch SSE)"
+    },
+    {
+      "at": "2026-12-25T00:49:35+00:00",
+      "event": "add",
+      "task": "mbx.agent-harness-e2e",
+      "detail": "mbx: Build headless E2E verification harness covering W1-W8 (auto-start, MCP, wake/steer, asec, PTY, security)"
+    }
+  ]
+}

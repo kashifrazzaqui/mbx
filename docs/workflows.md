@@ -161,7 +161,7 @@ Canonical user workflows and end-to-end acceptance criteria for `mbx` v1 (local-
 
 - **Who:** Host Integrator, Future Remote Peer Node
 - **Goal:** Ensure Phase 2 multi-machine private peering (`libs/mbx-mesh` over Iroh QUIC + LAN mDNS + invite tokens) and `mbx acp-proxy` (ACP Proxy Chains + MCP-over-ACP) plug cleanly into v1 without breaking schemas, MCP tools, CLI flags, or Skills.
-- **Serving chain:** `mbx-broker` → `mbx-ports::PeerSyncPort` (`NoopPeerSync` in v1; `mbx-mesh` in Phase 2) and `mbx-wake::AcpPromptWake` (for ACP sessions).
+- **Serving chain:** `mbx-broker` → `mbx-ports` (`PeerSyncPort` / `NoopPeerSync`), `mbx-wake` (`AcpPromptWake`), `mbx-types`, `mbx-blobs`.
 - **Acceptance criteria:**
   - All Agent Cards carry `node_id`, monotonic `seq`, `swarms`, and Ed25519 `signature`.
   - All published updates carry `(publisher_id, seq, prev_hash)` and content-addressed `BlobRef` (`sha256`).

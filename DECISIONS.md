@@ -119,3 +119,16 @@
 **Why:** Prefixing with `mbx-` prevents Cargo crate-name collisions when embedded into `kcode` alongside `kcode`'s own `libs/*`; `services/mbx` adheres strictly to our monorepo philosophy separating pure libs from service hosts; `MITNC-1.0` matches `asec` per user decision.  
 **Trade-offs:** `MITNC-1.0` is source-available rather than OSI-approved open source (same tradeoff logged in `asec/DECISIONS.md`).  
 **Revisit if:** `mbx` is later published to crates.io under an OSI-approved license.
+
+---
+
+## 2026-12-25 — `ProcessProbe` Ownership, `MbxAdminBackend` Segregation & `PayloadSigner` Hook
+**Decided by:** Agent  
+**Chosen:**
+1. Define `ProcessProbe` alongside `UnixProcessProbe` and `FakeProcessProbe` in `mbx-project-detect` instead of `mbx-ports`.
+2. Split `MbxAdminBackend` out as a separate trait from `MbxBackend` in `mbx-ports`.
+3. Pass a tiny `PayloadSigner` callback trait into `MbxStore::append_feed_event_tx` instead of making `mbx-ports` depend on `mbx-crypto`.  
+**Alternatives:** Move `mbx-project-detect` to Tier 2 depending on `mbx-ports`; put admin methods directly on `MbxBackend`; depend on `mbx-crypto` from `mbx-ports`.  
+**Why:** Moving `ProcessProbe` keeps both `mbx-ports` and `mbx-project-detect` cleanly at Tier 1 with zero edge between them (matching `implementation-order.yaml`); segregating `MbxAdminBackend` guarantees at compile time that `mbx-mcp` (which only holds `Arc<dyn MbxBackend>`) can never invoke admin routes; `PayloadSigner` lets SQLite assign monotonic `(publisher_id, publisher_seq)` and sign atomically inside one `BEGIN IMMEDIATE` transaction without leaking `mbx-crypto` into `mbx-ports` or `mbx-mcp`.  
+**Trade-offs:** `mbx-broker` imports `ProcessProbe` from `mbx-project-detect` rather than `mbx-ports` (already a direct dependency).  
+**Revisit if:** Another Tier 2 crate besides `mbx-broker` ever needs a mockable `ProcessProbe` without depending on `mbx-project-detect`.

@@ -12,3 +12,5 @@
 !.env.example
 *.pem
 *.key
+docs/plan.html
+docs/plan-data.js
