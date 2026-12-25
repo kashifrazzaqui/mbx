@@ -1445,7 +1445,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mbx"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-audit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "hex",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-blobs"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "hex",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-broker"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1536,14 +1536,14 @@ dependencies = [
 
 [[package]]
 name = "mbx-clock"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "mbx-crypto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-http"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-ports"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-project-detect"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "libc",
  "mbx-types",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-scrub-asec"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1662,7 +1662,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-store-sqlite"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1681,7 +1681,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-types"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "globset",
@@ -1696,7 +1696,7 @@ dependencies = [
 
 [[package]]
 name = "mbx-wake"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "axum",
