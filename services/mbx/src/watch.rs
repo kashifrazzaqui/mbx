@@ -2,7 +2,8 @@ use std::io::{self, Write};
 
 use chrono::Local;
 use mbx_http::MbxClient;
-use mbx_types::{LiveEvent, MbxError};
+use mbx_ports::MbxBackend;
+use mbx_types::{DiscoverRequest, LiveEvent, MbxError};
 
 /// Formats one `LiveEvent` as a single human-readable terminal line.
 pub fn format_live_event_line(ev: &LiveEvent) -> String {
@@ -82,6 +83,66 @@ pub async fn run_watch_to_writer<W: Write>(
     mut writer: W,
 ) -> Result<usize, MbxError> {
     let mut rx = client.watch_events(project, agent, topic).await?;
+
+    if !json_mode {
+        let mut filter_parts = Vec::new();
+        if let Some(p) = project
+            && !p.is_empty()
+        {
+            filter_parts.push(format!("project={p}"));
+        }
+        if let Some(a) = agent
+            && !a.is_empty()
+        {
+            filter_parts.push(format!("agent={a}"));
+        }
+        if let Some(t) = topic
+            && !t.is_empty()
+        {
+            filter_parts.push(format!("topic={t}"));
+        }
+        let filter_suffix = if filter_parts.is_empty() {
+            String::new()
+        } else {
+            format!(", filters: {}", filter_parts.join(" "))
+        };
+
+        let peers = client
+            .discover_peers(None, DiscoverRequest::default())
+            .await
+            .map(|r| r.peers)
+            .unwrap_or_default();
+
+        if peers.is_empty() {
+            writeln!(
+                writer,
+                "Watching mbx live events (0 active agents{filter_suffix}; waiting for activity, Ctrl+C to stop)..."
+            )
+            .map_err(|e| MbxError::Internal(format!("stdout write error: {e}")))?;
+        } else {
+            writeln!(
+                writer,
+                "Watching mbx live events ({} active agent(s){filter_suffix}; Ctrl+C to stop)...",
+                peers.len()
+            )
+            .map_err(|e| MbxError::Internal(format!("stdout write error: {e}")))?;
+            for p in &peers {
+                let card = &p.card;
+                writeln!(
+                    writer,
+                    "  online: {} ({}) dir={} branch={} model={}",
+                    card.agent_id,
+                    card.runtime.harness,
+                    card.project_dir,
+                    card.git_branch.as_deref().unwrap_or("-"),
+                    card.runtime.current_model.as_deref().unwrap_or("-"),
+                )
+                .map_err(|e| MbxError::Internal(format!("stdout write error: {e}")))?;
+            }
+        }
+        let _ = writer.flush();
+    }
+
     let mut count = 0usize;
 
     loop {
@@ -270,6 +331,75 @@ mod tests {
             admin_client.debug_snapshot().await,
             Err(MbxError::Forbidden(_))
         ));
+
+        hub.shutdown_gracefully(Duration::from_secs(2)).await;
+    }
+
+    #[tokio::test]
+    async fn should_emit_startup_banner_and_active_peers_in_text_watch_mode() {
+        let dir = TempDir::new().unwrap();
+        let mut cfg = MbxConfig::with_home(dir.path().to_path_buf());
+        cfg.http_port = 0;
+        cfg.scrub_mode = ScrubMode::Off;
+        let hub = start_daemon_hub(cfg, false).await.unwrap();
+        let client = MbxClient::connect_uds(agent_socket_path(dir.path()), Duration::from_secs(3));
+
+        // 0 active agents -> prints clear waiting banner immediately.
+        let mut empty_buf = Vec::new();
+        let n0 = run_watch_to_writer(&client, None, None, None, false, Some(0), &mut empty_buf)
+            .await
+            .unwrap();
+        assert_eq!(n0, 0);
+        let empty_text = String::from_utf8(empty_buf).unwrap();
+        assert!(empty_text.contains("Watching mbx live events (0 active agents"));
+        assert!(empty_text.contains("waiting for activity"));
+
+        // Register one peer -> text watch banner immediately lists online peer; JSON mode emits no banner.
+        let _ = client
+            .register_and_discover(RegisterRequest {
+                agent_id: Some("online-peer".into()),
+                session_uuid: None,
+                project_dir: dir.path().to_string_lossy().into_owned(),
+                git_root: None,
+                git_repo: None,
+                git_branch: None,
+                detected_stack: vec![],
+                runtime: RuntimeCapabilities {
+                    harness: "codex".into(),
+                    current_model: Some("gpt-5.4".into()),
+                    ..Default::default()
+                },
+                capabilities: vec![],
+                extra_swarms: vec![],
+                wake: None,
+                pid: None,
+                summary: "Ready".into(),
+                current_task: None,
+            })
+            .await
+            .unwrap();
+
+        let mut text_buf = Vec::new();
+        let _ = run_watch_to_writer(
+            &client,
+            None,
+            Some("online-peer"),
+            None,
+            false,
+            Some(0),
+            &mut text_buf,
+        )
+        .await
+        .unwrap();
+        let text_out = String::from_utf8(text_buf).unwrap();
+        assert!(text_out.contains("1 active agent(s), filters: agent=online-peer"));
+        assert!(text_out.contains("online: online-peer (codex)"));
+
+        let mut json_buf = Vec::new();
+        let _ = run_watch_to_writer(&client, None, None, None, true, Some(0), &mut json_buf)
+            .await
+            .unwrap();
+        assert!(json_buf.is_empty(), "JSON mode must not emit banner text");
 
         hub.shutdown_gracefully(Duration::from_secs(2)).await;
     }
