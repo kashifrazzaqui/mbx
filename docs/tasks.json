@@ -421,7 +421,7 @@
         "mbx-project-detect.process-probe",
         "mbx-wake.coordinator"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.register-and-discover": {
@@ -431,7 +431,7 @@
       "needs": [
         "mbx-broker.auth-and-presence"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.reap-dead-peers": {
@@ -441,7 +441,7 @@
       "needs": [
         "mbx-broker.register-and-discover"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.subscriptions-and-publish": {
@@ -452,7 +452,7 @@
         "mbx-broker.register-and-discover",
         "mbx-types.subscription-matcher"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.send-and-wake": {
@@ -462,7 +462,7 @@
       "needs": [
         "mbx-broker.subscriptions-and-publish"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.wait-and-blobs": {
@@ -472,7 +472,7 @@
       "needs": [
         "mbx-broker.send-and-wake"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-broker.admin-ops": {
@@ -482,7 +482,7 @@
       "needs": [
         "mbx-broker.wait-and-blobs"
       ],
-      "status": "todo",
+      "status": "done",
       "note": ""
     },
     "mbx-http.config-loader": {
@@ -1467,6 +1467,90 @@
       "at": "2026-12-25T01:41:23+00:00",
       "event": "status",
       "task": "mbx-mcp.transports",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:43:52+00:00",
+      "event": "status",
+      "task": "mbx-broker.auth-and-presence",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:46:05+00:00",
+      "event": "status",
+      "task": "mbx-broker.auth-and-presence",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:46:33+00:00",
+      "event": "status",
+      "task": "mbx-broker.register-and-discover",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:46:41+00:00",
+      "event": "status",
+      "task": "mbx-broker.register-and-discover",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:47:31+00:00",
+      "event": "status",
+      "task": "mbx-broker.subscriptions-and-publish",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:47:31+00:00",
+      "event": "status",
+      "task": "mbx-broker.reap-dead-peers",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:47:40+00:00",
+      "event": "status",
+      "task": "mbx-broker.reap-dead-peers",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:47:40+00:00",
+      "event": "status",
+      "task": "mbx-broker.subscriptions-and-publish",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:48:25+00:00",
+      "event": "status",
+      "task": "mbx-broker.send-and-wake",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:48:50+00:00",
+      "event": "status",
+      "task": "mbx-broker.send-and-wake",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:49:25+00:00",
+      "event": "status",
+      "task": "mbx-broker.wait-and-blobs",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:50:44+00:00",
+      "event": "status",
+      "task": "mbx-broker.wait-and-blobs",
+      "detail": "in_progress → done"
+    },
+    {
+      "at": "2026-12-25T01:51:10+00:00",
+      "event": "status",
+      "task": "mbx-broker.admin-ops",
+      "detail": "todo → in_progress"
+    },
+    {
+      "at": "2026-12-25T01:51:28+00:00",
+      "event": "status",
+      "task": "mbx-broker.admin-ops",
       "detail": "in_progress → done"
     }
   ]
