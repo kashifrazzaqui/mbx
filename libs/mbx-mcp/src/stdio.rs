@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mbx_ports::MbxBackend;
+use mbx_project_detect::detect_runtime_capabilities;
 use mbx_types::{
     AdvertiseRequest, AgentAuth, MbxError, WakeDescriptor, WakePolicy, WakeSignal, WakeStrategy,
 };
@@ -84,14 +85,21 @@ where
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
 
+    let mut last_detected_runtime: Option<(Option<String>, Vec<String>)> = None;
+
     if auto_register && !env_opt_out {
         let req = build_register_request(&server, RegisterToolArgs::default());
+        let initial_rt = (
+            req.runtime.current_model.clone(),
+            req.runtime.available_models.clone(),
+        );
         match backend.register_and_discover(req).await {
             Ok(resp) => {
                 server.set_session_auth(Some(AgentAuth {
                     agent_id: resp.agent_id,
                     agent_token: resp.agent_token,
                 }));
+                last_detected_runtime = Some(initial_rt);
             }
             Err(err) => {
                 tracing::warn!(error = %err, "mbx mcp stdio auto-register failed; tools remain available for explicit mbx_register");
@@ -143,20 +151,36 @@ where
         None
     };
 
-    // Periodic heartbeat to keep stdio session alive beyond card_ttl_secs.
+    // Periodic heartbeat to keep stdio session alive beyond card_ttl_secs,
+    // and sync detected harness model changes when the agent has not set a manual override.
     let hb_server = server.clone();
     let hb_ct = child_ct.clone();
     let heartbeat_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
+        let mut last_rt = last_detected_runtime;
         interval.tick().await;
         loop {
             tokio::select! {
                 _ = hb_ct.cancelled() => break,
                 _ = interval.tick() => {
                     if let Some(auth) = hb_server.get_session_auth() {
+                        let mut adv = AdvertiseRequest::default();
+                        if !hb_server.has_explicit_model_override() {
+                            let detected = detect_runtime_capabilities(
+                                &hb_server.config.default_harness,
+                                &hb_server.config.working_dir,
+                                &[],
+                            );
+                            let next_rt = (detected.current_model, detected.available_models);
+                            if last_rt.as_ref() != Some(&next_rt) {
+                                adv.current_model = Some(next_rt.0.clone());
+                                adv.available_models = Some(next_rt.1.clone());
+                                last_rt = Some(next_rt);
+                            }
+                        }
                         let _ = hb_server
                             .backend
-                            .advertise_agent(&auth, AdvertiseRequest::default())
+                            .advertise_agent(&auth, adv)
                             .await;
                     }
                 }

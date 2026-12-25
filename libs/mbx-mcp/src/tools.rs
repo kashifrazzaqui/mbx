@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use mbx_project_detect::detect_project;
+use mbx_project_detect::{detect_project, detect_runtime_capabilities};
 use mbx_types::{
     AckRequest, AdvertiseRequest, AgentAuth, DiscoverRequest, DomainCapabilityInput, InboxRequest,
     MbxError, PublishRequest, RegisterRequest, RuntimeCapabilities, SendRequest, SubscribeRequest,
@@ -251,6 +251,11 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
+            let has_explicit_model = args
+                .runtime
+                .as_ref()
+                .and_then(|r| r.current_model.as_deref())
+                .is_some_and(|m| !m.trim().is_empty());
             let req = build_register_request(server, args);
             match server.backend.register_and_discover(req).await {
                 Ok(resp) => {
@@ -262,6 +267,9 @@ pub async fn dispatch_tool(
                             agent_id: resp.agent_id.clone(),
                             agent_token: resp.agent_token.clone(),
                         }));
+                        if has_explicit_model {
+                            server.set_explicit_model_override(true);
+                        }
                     }
                     ok_structured(&resp)
                 }
@@ -277,8 +285,18 @@ pub async fn dispatch_tool(
                 Ok(a) => a,
                 Err(err_res) => return Ok(CallToolResponse::from(err_res)),
             };
+            let sets_model = req.current_model.is_some();
             match server.backend.advertise_agent(&auth, req).await {
-                Ok(resp) => ok_structured(&resp),
+                Ok(resp) => {
+                    if sets_model
+                        && server
+                            .get_session_auth()
+                            .is_some_and(|a| a.agent_id == auth.agent_id)
+                    {
+                        server.set_explicit_model_override(true);
+                    }
+                    ok_structured(&resp)
+                }
                 Err(err) => Ok(CallToolResponse::from(tool_error_result(&err))),
             }
         }
@@ -472,12 +490,29 @@ pub(crate) fn build_register_request(
         }
     }
 
-    let runtime = args.runtime.unwrap_or_else(|| RuntimeCapabilities {
+    let mut runtime = args.runtime.unwrap_or_else(|| RuntimeCapabilities {
         harness: server.config.default_harness.clone(),
         current_model: None,
         available_models: Vec::new(),
         tools: Vec::new(),
     });
+    if runtime.harness.trim().is_empty() {
+        runtime.harness = server.config.default_harness.clone();
+    }
+    let detected_rt = detect_runtime_capabilities(&runtime.harness, &dir_path, &[]);
+    if runtime.harness.trim().is_empty() || runtime.harness.eq_ignore_ascii_case("mcp") {
+        runtime.harness = detected_rt.harness;
+    }
+    if runtime
+        .current_model
+        .as_deref()
+        .is_none_or(|m| m.trim().is_empty())
+    {
+        runtime.current_model = detected_rt.current_model;
+    }
+    if runtime.available_models.is_empty() {
+        runtime.available_models = detected_rt.available_models;
+    }
 
     RegisterRequest {
         agent_id: args

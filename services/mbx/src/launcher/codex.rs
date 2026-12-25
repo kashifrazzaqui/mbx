@@ -80,6 +80,7 @@ pub async fn run(
         opts.agent_id,
         wake,
         Some(std::process::id()),
+        &opts.extra_args,
     )
     .await
     {

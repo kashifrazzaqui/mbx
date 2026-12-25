@@ -1,6 +1,7 @@
 pub mod config;
 pub mod git;
 pub mod process;
+pub mod runtime;
 pub mod slug;
 pub mod stack;
 
@@ -12,6 +13,7 @@ use thiserror::Error;
 pub use config::RepoMbxConfig;
 pub use git::normalize_git_remote;
 pub use process::{FakeProcessProbe, ProcessProbe, UnixProcessProbe};
+pub use runtime::{detect_runtime_capabilities, detect_runtime_capabilities_with_env};
 pub use slug::suggest_agent_id;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -10,9 +10,9 @@ use chrono::Utc;
 use clap::ValueEnum;
 use mbx_http::MbxClient;
 use mbx_ports::MbxBackend;
+use mbx_project_detect::detect_runtime_capabilities;
 use mbx_types::{
-    AgentAuth, MbxConfig, MbxError, RegisterRequest, RegisterResponse, RuntimeCapabilities,
-    WakeDescriptor,
+    AgentAuth, MbxConfig, MbxError, RegisterRequest, RegisterResponse, WakeDescriptor,
 };
 
 use crate::daemon::{ensure_daemon_running, resolve_home};
@@ -35,6 +35,7 @@ pub struct LaunchOptions {
     pub binary_override: Option<PathBuf>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn register_for_launch(
     client: &MbxClient,
     home: &Path,
@@ -43,8 +44,10 @@ pub(crate) async fn register_for_launch(
     agent_id: Option<String>,
     wake: WakeDescriptor,
     pid: Option<u32>,
+    extra_args: &[String],
 ) -> Result<(RegisterResponse, AgentAuth), MbxError> {
     let project_str = project_dir.to_string_lossy().into_owned();
+    let runtime = detect_runtime_capabilities(harness, project_dir, extra_args);
     let resp = client
         .register_and_discover(RegisterRequest {
             agent_id,
@@ -54,12 +57,7 @@ pub(crate) async fn register_for_launch(
             git_repo: None,
             git_branch: None,
             detected_stack: vec![],
-            runtime: RuntimeCapabilities {
-                harness: harness.to_owned(),
-                current_model: None,
-                available_models: vec![],
-                tools: vec![],
-            },
+            runtime,
             capabilities: vec![],
             extra_swarms: vec![],
             wake: Some(wake),

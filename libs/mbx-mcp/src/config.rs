@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use mbx_ports::MbxBackend;
@@ -50,6 +51,7 @@ pub struct MbxMcpServer {
     pub(crate) backend: Arc<dyn MbxBackend>,
     pub(crate) config: Arc<MbxMcpConfig>,
     pub(crate) session_auth: Arc<RwLock<Option<AgentAuth>>>,
+    pub(crate) explicit_model_override: Arc<AtomicBool>,
 }
 
 impl MbxMcpServer {
@@ -58,7 +60,17 @@ impl MbxMcpServer {
             backend,
             config: Arc::new(config),
             session_auth: Arc::new(RwLock::new(None)),
+            explicit_model_override: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub fn set_explicit_model_override(&self, overridden: bool) {
+        self.explicit_model_override
+            .store(overridden, Ordering::Relaxed);
+    }
+
+    pub fn has_explicit_model_override(&self) -> bool {
+        self.explicit_model_override.load(Ordering::Relaxed)
     }
 
     pub fn set_session_auth(&self, auth: Option<AgentAuth>) {

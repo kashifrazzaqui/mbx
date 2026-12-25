@@ -11,6 +11,7 @@ use mbx_audit::{AuditAction, AuditFilter};
 use mbx_http::{ConfigOverrides, MbxAdminClient, load_config};
 use mbx_mcp::{MbxMcpConfig, run_stdio};
 use mbx_ports::{MbxAdminBackend, MbxBackend};
+use mbx_project_detect::detect_runtime_capabilities;
 use mbx_types::{
     AckRequest, AdvertiseRequest, AgentAuth, AgentStatus, BlobRef, DiscoverRequest,
     DomainCapabilityInput, InboxRequest, LifecycleEventKind, MbxConfig, MbxError, MessagePriority,
@@ -22,14 +23,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::SKILL_MD;
 use crate::daemon::{
-    admin_socket_path, ensure_daemon_running, install_os_service, probe_daemon, resolve_home,
-    run_daemon, stop_daemon, uninstall_os_service,
+    admin_socket_path, connect_running_daemon, ensure_daemon_running, install_os_service,
+    probe_daemon, resolve_home, run_daemon, stop_daemon, uninstall_os_service,
 };
 use crate::doctor::run_doctor;
 use crate::hooks::{HookMode, evaluate_hook};
 use crate::launcher::{HarnessTarget, LaunchOptions, run_launcher};
 use crate::session::{SessionHint, remove_session_hint, resolve_agent_auth, save_session_hint};
-use crate::watch::{format_live_event_line, run_watch};
+use crate::watch::{format_live_event_line, format_model_field, run_watch};
 
 #[derive(Debug)]
 pub enum CliError {
@@ -898,6 +899,13 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             } else {
                 None
             };
+            let detected_rt = detect_runtime_capabilities(&args.harness, &project_dir, &[]);
+            let current_model = args.model.clone().or(detected_rt.current_model);
+            let available_models = if args.available_models.is_empty() {
+                detected_rt.available_models
+            } else {
+                args.available_models.clone()
+            };
             let req = RegisterRequest {
                 agent_id: args.agent_id.clone().or_else(|| cli.agent.clone()),
                 session_uuid: None,
@@ -907,9 +915,9 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                 git_branch: None,
                 detected_stack: vec![],
                 runtime: RuntimeCapabilities {
-                    harness: args.harness.clone(),
-                    current_model: args.model.clone(),
-                    available_models: args.available_models.clone(),
+                    harness: detected_rt.harness,
+                    current_model,
+                    available_models,
                     tools: args.tools.clone(),
                 },
                 capabilities: args
@@ -953,7 +961,7 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                             p.card.agent_id,
                             p.card.runtime.harness,
                             p.card.project_dir,
-                            p.card.runtime.current_model.as_deref().unwrap_or("-"),
+                            format_model_field(p.card.runtime.current_model.as_deref()),
                             p.card.summary
                         );
                     }
@@ -1043,7 +1051,7 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
                         p.affinity_score,
                         p.card.project_dir,
                         p.card.git_branch.as_deref().unwrap_or("-"),
-                        p.card.runtime.current_model.as_deref().unwrap_or("-"),
+                        format_model_field(p.card.runtime.current_model.as_deref()),
                         p.card.summary
                     );
                 }
@@ -1526,7 +1534,7 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             max_events,
         } => {
             let cfg = load_cli_config(cli.home.clone(), None, None, None, None)?;
-            let client = ensure_daemon_running(&cfg).await?;
+            let client = connect_running_daemon(&cfg).await?;
             run_watch(
                 &client,
                 project.as_deref(),
@@ -1607,7 +1615,7 @@ pub async fn dispatch(cli: Cli) -> Result<(), CliError> {
             let cfg = load_cli_config(cli.home.clone(), None, None, None, None)?;
             let home = resolve_home(&cfg);
             let admin_sock = admin_socket_path(&home);
-            if !admin_sock.exists() {
+            if !admin_sock.exists() || probe_daemon(&cfg).await.is_none() {
                 return Err(MbxError::NotFound(
                     "mbx daemon is not running (start with `mbx daemon start`)".into(),
                 )

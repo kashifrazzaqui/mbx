@@ -5,6 +5,19 @@ use mbx_http::MbxClient;
 use mbx_ports::MbxBackend;
 use mbx_types::{DiscoverRequest, LiveEvent, MbxError};
 
+/// Formats an optional model name cleanly for single-line CLI output,
+/// quoting values that contain whitespace so adjacent fields stay readable.
+pub fn format_model_field(model: Option<&str>) -> String {
+    let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) else {
+        return "-".to_owned();
+    };
+    if m.chars().any(char::is_whitespace) {
+        format!("\"{m}\"")
+    } else {
+        m.to_owned()
+    }
+}
+
 /// Formats one `LiveEvent` as a single human-readable terminal line.
 pub fn format_live_event_line(ev: &LiveEvent) -> String {
     let ts = Local::now().format("%H:%M:%S");
@@ -15,14 +28,23 @@ pub fn format_live_event_line(ev: &LiveEvent) -> String {
             card.runtime.harness,
             card.project_dir,
             card.git_branch.as_deref().unwrap_or("-"),
-            card.runtime.current_model.as_deref().unwrap_or("-"),
+            format_model_field(card.runtime.current_model.as_deref()),
         ),
-        LiveEvent::PeerUpdated { change_seq, card } => format!(
-            "[{ts}] peer.updated #{change_seq} {} status={:?} task={}",
-            card.agent_id,
-            card.status,
-            card.current_task.as_deref().unwrap_or(&card.summary),
-        ),
+        LiveEvent::PeerUpdated { change_seq, card } => {
+            let task = card
+                .current_task
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .or_else(|| (!card.summary.is_empty()).then_some(card.summary.as_str()))
+                .unwrap_or("-");
+            format!(
+                "[{ts}] peer.updated #{change_seq} {} status={:?} model={} task={}",
+                card.agent_id,
+                card.status,
+                format_model_field(card.runtime.current_model.as_deref()),
+                task,
+            )
+        }
         LiveEvent::PeerLeft {
             change_seq,
             agent_id,
@@ -144,7 +166,7 @@ pub async fn run_watch_to_writer<W: Write>(
                     card.runtime.harness,
                     card.project_dir,
                     card.git_branch.as_deref().unwrap_or("-"),
-                    card.runtime.current_model.as_deref().unwrap_or("-"),
+                    format_model_field(card.runtime.current_model.as_deref()),
                 )
                 .map_err(|e| MbxError::Internal(format!("stdout write error: {e}")))?;
             }
@@ -164,7 +186,9 @@ pub async fn run_watch_to_writer<W: Write>(
             _ = tokio::signal::ctrl_c() => break,
             maybe_ev = rx.recv() => {
                 let Some(ev) = maybe_ev else {
-                    break;
+                    return Err(MbxError::Internal(
+                        "mbx daemon disconnected (event stream closed)".into(),
+                    ));
                 };
                 if json_mode {
                     let line = serde_json::to_string(&ev)
@@ -411,5 +435,101 @@ mod tests {
         assert!(json_buf.is_empty(), "JSON mode must not emit banner text");
 
         hub.shutdown_gracefully(Duration::from_secs(2)).await;
+    }
+
+    #[tokio::test]
+    async fn should_report_model_on_peer_updated_and_error_when_daemon_disconnects_mid_watch() {
+        let dir = TempDir::new().unwrap();
+        let mut cfg = MbxConfig::with_home(dir.path().to_path_buf());
+        cfg.http_port = 0;
+        cfg.scrub_mode = ScrubMode::Off;
+        let hub = start_daemon_hub(cfg, false).await.unwrap();
+        let client = MbxClient::connect_uds(agent_socket_path(dir.path()), Duration::from_secs(3));
+
+        // 1. Stream 2 events in text mode: peer.joined (model with spaces) + peer.updated (new model).
+        let watch_client = client.clone();
+        let watch_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let count =
+                run_watch_to_writer(&watch_client, None, None, None, false, Some(2), &mut buf)
+                    .await
+                    .unwrap();
+            (count, String::from_utf8(buf).unwrap())
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+
+        let reg = client
+            .register_and_discover(RegisterRequest {
+                agent_id: Some("agy-model-peer".into()),
+                session_uuid: None,
+                project_dir: dir.path().to_string_lossy().into_owned(),
+                git_root: None,
+                git_repo: None,
+                git_branch: Some("main".into()),
+                detected_stack: vec![],
+                runtime: RuntimeCapabilities {
+                    harness: "agy".into(),
+                    current_model: Some("Gemini 4 Neon (XHigh)".into()),
+                    available_models: vec![],
+                    tools: vec![],
+                },
+                capabilities: vec![],
+                extra_swarms: vec![],
+                wake: None,
+                pid: None,
+                summary: String::new(),
+                current_task: None,
+            })
+            .await
+            .unwrap();
+        let auth = AgentAuth {
+            agent_id: reg.agent_id,
+            agent_token: reg.agent_token,
+        };
+        let _ = client
+            .advertise_agent(
+                &auth,
+                mbx_types::AdvertiseRequest {
+                    current_model: Some(Some("claude-opus-4-6".into())),
+                    current_task: Some(Some("Testing watch".into())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let (count, text_out) = tokio::time::timeout(Duration::from_secs(3), watch_task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(count, 2);
+        assert!(
+            text_out.contains("model=\"Gemini 4 Neon (XHigh)\""),
+            "expected quoted model on peer.joined, got:\n{text_out}"
+        );
+        assert!(
+            text_out.contains("peer.updated") && text_out.contains("model=claude-opus-4-6"),
+            "expected model on peer.updated, got:\n{text_out}"
+        );
+
+        // 2. Start unbounded watch, then shut down hub -> must return Err("disconnected"), not silent Ok!
+        let disconnect_client = client.clone();
+        let disconnect_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            run_watch_to_writer(&disconnect_client, None, None, None, false, None, &mut buf).await
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+
+        hub.shutdown_gracefully(Duration::from_secs(2)).await;
+
+        let res = tokio::time::timeout(Duration::from_secs(4), disconnect_task)
+            .await
+            .expect("watch must exit promptly when daemon shuts down")
+            .unwrap();
+        let err = res.expect_err("watch must return error when daemon disconnects");
+        assert!(
+            err.to_string().contains("disconnected"),
+            "unexpected disconnect error: {err}"
+        );
     }
 }

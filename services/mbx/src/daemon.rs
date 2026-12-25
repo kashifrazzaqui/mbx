@@ -138,6 +138,21 @@ pub async fn probe_daemon(config: &MbxConfig) -> Option<HealthResponse> {
         .ok()
 }
 
+/// Probes `<mbx.home>/run/mbx.sock` without starting a daemon, returning a ready
+/// `MbxClient` when healthy or `MbxError::NotFound` when the daemon is not running.
+pub async fn connect_running_daemon(config: &MbxConfig) -> Result<MbxClient, MbxError> {
+    if probe_daemon(config).await.is_none() {
+        return Err(MbxError::NotFound(
+            "mbx daemon is not running (start with `mbx daemon start`)".into(),
+        ));
+    }
+    let home = resolve_home(config);
+    Ok(MbxClient::connect_uds(
+        agent_socket_path(&home),
+        Duration::from_secs(10),
+    ))
+}
+
 /// Ensures a healthy hub (standalone `mbx` OR embedded `kcode`) is serving `<mbx.home>/run/mbx.sock`,
 /// auto-spawning detached `mbx daemon run` under `DaemonStartupLock` when absent.
 pub async fn ensure_daemon_running(config: &MbxConfig) -> Result<MbxClient, MbxError> {
@@ -161,11 +176,14 @@ pub async fn ensure_daemon_running_with_exe(
         return Ok(client);
     }
 
-    // Acquire exclusive startup lock to serialize concurrent CLI calls & embedded kcode.
+    // Acquire exclusive startup lock (bounded) to serialize concurrent CLI calls & embedded kcode.
     let lock_home = home.clone();
-    let _startup_lock = tokio::task::spawn_blocking(move || DaemonStartupLock::acquire(&lock_home))
-        .await
-        .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??;
+    let lock_timeout = Duration::from_millis(config.daemon_startup_timeout_ms.max(1000));
+    let _startup_lock = tokio::task::spawn_blocking(move || {
+        DaemonStartupLock::acquire_with_timeout(&lock_home, lock_timeout)
+    })
+    .await
+    .map_err(|e| MbxError::Internal(format!("startup lock join failed: {e}")))??;
 
     // Re-probe under the lock: another process may have just booted the hub.
     if sock.exists() && client.probe_health(probe_timeout).await.is_ok() {

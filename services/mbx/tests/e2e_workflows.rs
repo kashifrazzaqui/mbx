@@ -1591,3 +1591,209 @@ async fn cli_text_ux_never_leaves_empty_states_silent_and_renders_inbox_bodies_a
 
     hub.shutdown_gracefully(Duration::from_secs(2)).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn watch_fails_fast_when_daemon_offline_detects_harness_models_and_errors_on_disconnect() {
+    let home_dir = TempDir::new().unwrap();
+    let fake_user_home = TempDir::new().unwrap();
+    let work_dir = TempDir::new().unwrap();
+    let _guard = DaemonCleanupGuard {
+        home: home_dir.path().to_path_buf(),
+    };
+
+    // 1. Offline `mbx watch` MUST fail fast (< 2s) and NEVER auto-start a daemon.
+    let t0 = Instant::now();
+    let offline_watch = run_mbx(home_dir.path(), None, &[], &["watch"]).await;
+    assert!(
+        t0.elapsed() < Duration::from_secs(2),
+        "offline watch took too long: {:?}",
+        t0.elapsed()
+    );
+    assert_eq!(offline_watch.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&offline_watch.stderr).contains("mbx daemon is not running"),
+        "unexpected stderr: {}",
+        String::from_utf8_lossy(&offline_watch.stderr)
+    );
+    assert!(
+        !home_dir.path().join("run/mbx.sock").exists(),
+        "mbx watch must not auto-start daemon"
+    );
+
+    // 2. Stale sockets left behind after crash: BOTH `watch` and `admin status` fail cleanly.
+    fs::create_dir_all(home_dir.path().join("run")).unwrap();
+    fs::write(home_dir.path().join("run/mbx.sock"), b"stale").unwrap();
+    fs::write(home_dir.path().join("run/admin.sock"), b"stale").unwrap();
+
+    let stale_watch = run_mbx(home_dir.path(), None, &[], &["watch"]).await;
+    assert_eq!(stale_watch.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&stale_watch.stderr).contains("mbx daemon is not running"));
+
+    let stale_admin = run_mbx(home_dir.path(), None, &[], &["admin", "status"]).await;
+    assert_eq!(stale_admin.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&stale_admin.stderr).contains("mbx daemon is not running"));
+
+    // 3. Configure fake harness model configs under fake HOME and start real daemon.
+    fs::create_dir_all(fake_user_home.path().join(".gemini/antigravity-cli")).unwrap();
+    fs::write(
+        fake_user_home
+            .path()
+            .join(".gemini/antigravity-cli/settings.json"),
+        r#"{"model":"Gemini 4 Neon (XHigh)"}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(fake_user_home.path().join(".codex")).unwrap();
+    fs::write(
+        fake_user_home.path().join(".codex/config.toml"),
+        "model = \"gpt-6.2-astra\"\n",
+    )
+    .unwrap();
+    let fake_home_str = fake_user_home.path().to_string_lossy().into_owned();
+
+    let start_out = run_mbx(home_dir.path(), None, &[], &["daemon", "start"]).await;
+    assert!(
+        start_out.status.success(),
+        "daemon start failed: {}",
+        String::from_utf8_lossy(&start_out.stderr)
+    );
+
+    // 4. Launch real `mbx mcp serve --harness agy` under fake HOME -> auto-registers with detected model!
+    let mut mcp_child = Command::new(mbx_bin())
+        .args([
+            "--home",
+            &home_dir.path().to_string_lossy(),
+            "mcp",
+            "serve",
+            "--agent-id",
+            "agy-auto-model",
+            "--harness",
+            "agy",
+        ])
+        .current_dir(work_dir.path())
+        .env("HOME", &fake_home_str)
+        .env_remove("ANTIGRAVITY_APP_DATA_DIR")
+        .env_remove("MBX_MODEL")
+        .env_remove("AGY_MODEL")
+        .env_remove("ANTIGRAVITY_MODEL")
+        .env("MBX_HOME", home_dir.path())
+        .env("MBX_HTTP_PORT", "0")
+        .env("MBX_SCRUB_MODE", "off")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    // Wait briefly for auto-registration to land, then verify `discover` and `watch` both report model!
+    let mut found_model = false;
+    for _ in 0..40 {
+        let disc =
+            parse_json_stdout(&run_mbx(home_dir.path(), None, &[], &["--json", "discover"]).await);
+        if let Some(peers) = disc["peers"].as_array()
+            && peers.iter().any(|p| {
+                p["card"]["agent_id"] == "agy-auto-model"
+                    && p["card"]["runtime"]["current_model"] == "Gemini 4 Neon (XHigh)"
+            })
+        {
+            found_model = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        found_model,
+        "mbx mcp serve --harness agy must auto-detect and register current_model"
+    );
+
+    // 5. Start text-mode `mbx watch --max-events 2`: startup banner lists agy-auto-model with model,
+    //    then `mbx register --harness codex` + `mbx advertise --model o3` emit peer.joined + peer.updated with models!
+    let home_watch = home_dir.path().to_path_buf();
+    let watch_events_task = tokio::spawn(async move {
+        run_mbx(&home_watch, None, &[], &["watch", "--max-events", "2"]).await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let reg_codex = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            Some(work_dir.path()),
+            &[("HOME", &fake_home_str), ("MBX_MODEL", "")],
+            &[
+                "--json",
+                "register",
+                "--agent-id",
+                "codex-auto-model",
+                "--harness",
+                "codex",
+            ],
+        )
+        .await,
+    );
+    let tok_codex = reg_codex["agent_token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        reg_codex["card"]["runtime"]["current_model"],
+        "gpt-6.2-astra"
+    );
+
+    let _ = parse_json_stdout(
+        &run_mbx(
+            home_dir.path(),
+            Some(work_dir.path()),
+            &[],
+            &[
+                "--json",
+                "--agent",
+                "codex-auto-model",
+                "--token",
+                &tok_codex,
+                "advertise",
+                "--model",
+                "o3",
+                "--task",
+                "Auditing",
+            ],
+        )
+        .await,
+    );
+
+    let watch_out = watch_events_task.await.unwrap();
+    assert!(watch_out.status.success());
+    let watch_stdout = String::from_utf8_lossy(&watch_out.stdout);
+    assert!(
+        watch_stdout.contains("online: agy-auto-model (agy)")
+            && watch_stdout.contains("model=\"Gemini 4 Neon (XHigh)\""),
+        "online banner missing agy model:\n{watch_stdout}"
+    );
+    assert!(
+        watch_stdout.contains("peer.joined") && watch_stdout.contains("model=gpt-6.2-astra"),
+        "peer.joined missing auto-detected codex model:\n{watch_stdout}"
+    );
+    assert!(
+        watch_stdout.contains("peer.updated") && watch_stdout.contains("model=o3"),
+        "peer.updated missing updated model:\n{watch_stdout}"
+    );
+
+    // Cleanly close MCP child before stopping daemon.
+    drop(mcp_child.stdin.take());
+    let _ = tokio::time::timeout(Duration::from_secs(3), mcp_child.wait()).await;
+
+    // 6. Start unbounded `mbx watch`, then stop daemon -> watch exits non-zero with disconnect error!
+    let home_disc = home_dir.path().to_path_buf();
+    let live_watch_task =
+        tokio::spawn(async move { run_mbx(&home_disc, None, &[], &["watch"]).await });
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    let stop_out = run_mbx(home_dir.path(), None, &[], &["daemon", "stop"]).await;
+    assert!(stop_out.status.success());
+
+    let disc_out = tokio::time::timeout(Duration::from_secs(5), live_watch_task)
+        .await
+        .expect("watch must terminate promptly when daemon stops")
+        .unwrap();
+    assert_eq!(disc_out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&disc_out.stderr).contains("disconnected"),
+        "expected disconnect message on stderr, got: {}",
+        String::from_utf8_lossy(&disc_out.stderr)
+    );
+}

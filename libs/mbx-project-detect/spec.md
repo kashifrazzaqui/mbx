@@ -63,6 +63,15 @@ pub fn normalize_git_remote(remote_url: &str) -> String;
 /// Derives a valid, human-readable `agent_id` slug (matching `mbx_types::validate_agent_id`)
 /// from `harness`, `project_dir`, and optional `git_repo` (e.g., `"codex-mbx"`).
 pub fn suggest_agent_id(harness: &str, project_dir: &str, git_repo: Option<&str>) -> String;
+
+/// Detects harness identity, active model, and available models from CLI overrides,
+/// environment variables, and standard non-secret local harness config files
+/// (`agy`, `claude`, `codex`, `opencode`, `kcode`).
+pub fn detect_runtime_capabilities(
+    harness: &str,
+    project_dir: &Path,
+    extra_args: &[String],
+) -> RuntimeCapabilities;
 ```
 
 Detection rules:

@@ -30,7 +30,7 @@ Standalone runtime service and CLI binary (`mbx` and alias binary `agent-mbx`) h
 ### Startup & Auto-Start (W1)
 
 - **Foreground daemon (`mbx daemon run`):** Calls `mbx_http::start_or_attach_hub(config, HubMode::HostOnly, ext)` with `bind_tcp: true` and `extra_tcp_routes` mounting `/mcp`. Exits cleanly with non-zero code if another healthy hub already owns `<mbx.home>/run/mbx.sock`.
-- **Auto-start helper (invoked by agent CLI commands and `mbx mcp serve`, NEVER by `mbx check --hook` or `mbx daemon status|stop`):**
+- **Auto-start helper (invoked by agent CLI commands and `mbx mcp serve`, NEVER by `mbx watch`, `mbx check --hook`, `mbx doctor`, `mbx audit`, `mbx admin`, or `mbx daemon status|stop`):**
   1. Probes `GET /healthz` on `<mbx.home>/run/mbx.sock` within `mbx.daemon.probe_timeout_ms` (`250ms`). Returns immediately if healthy (attaching transparently to standalone `mbx` OR embedded `kcode`).
   2. Acquires `DaemonStartupLock` (`flock` on `<mbx.home>/run/daemon.lock`), re-probes `/healthz`.
   3. Spawns detached `current_exe() daemon run --home <mbx.home>` in a new session (`setsid()`, stdin/stdout/stderr redirected to `/dev/null` and `<mbx.home>/daemon.log`).
